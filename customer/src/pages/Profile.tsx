@@ -3,6 +3,63 @@ import { useState, useEffect } from "react";
 const ReferAndEarn = () => {
   const navigate = useNavigate();
 
+
+  /** Wipes every stored key belonging to this account and returns to the start. */
+  const clearStoredAccount = () => {
+    const exactKeys = [
+      'customerId', 'authToken', 'userName', 'userMobile', 'customerMobile',
+      'hasSeenTopupModal', 'cartItems', 'selectedDeliveryType',
+      'cachedProfile', 'cachedAddress', 'cachedBookingAddress',
+      'cachedSavedAddresses', 'cachedWalletBalance', 'wallet_settings',
+      'customer_notifications', 'cleared_notifications',
+      'deleted_notifications', 'pushed_notifications',
+    ];
+    const prefixes = ['wallet_', 'transactions_', 'cache_',
+      'customer_notifications_', 'cleared_notifications_',
+      'deleted_notifications_', 'pushed_notifications_'];
+    try {
+      exactKeys.forEach((key) => localStorage.removeItem(key));
+      Object.keys(localStorage)
+        .filter((key) => prefixes.some((prefix) => key.startsWith(prefix)))
+        .forEach((key) => localStorage.removeItem(key));
+      sessionStorage.clear();
+      NotificationService.getInstance().resetForLogout();
+      window.dispatchEvent(new Event(AUTH_CHANGED));
+    } catch (error) {
+      console.error('Could not fully clear stored data:', error);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      // The server works out whose account this is from the sign-in token, so
+      // a request can only ever delete the account it belongs to.
+      const token = localStorage.getItem('authToken') || '';
+      const response = await fetch(`${API_URL}/api/mobile/account/delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data?.success) {
+        setDeleteError(data?.error || 'Could not delete your account. Please try again.');
+        setDeleting(false);
+        return;
+      }
+
+      clearStoredAccount();
+      navigate('/welcome', { replace: true });
+    } catch {
+      setDeleteError('We could not reach the server. Please check your connection and try again.');
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <h2 className="text-base sm:text-lg font-bold mb-3" style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Refer and Earn</h2>
@@ -32,6 +89,9 @@ const Profile = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [notificationEnabled, setNotificationEnabled] = useState(true);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [addresses, setAddresses] = useState([]);
   const [paymentOptions, setPaymentOptions] = useState([]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -774,9 +834,57 @@ const Profile = () => {
           <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
           Logout
         </button>
+
+        {/* Quieter than Logout on purpose: the destructive one should not be
+            the easiest thing on the screen to hit. */}
+        <button
+          onClick={() => { setDeleteError(''); setShowDeleteAccount(true); }}
+          className="w-full mt-4 text-sm text-gray-500 hover:text-red-600 underline"
+        >
+          Delete my account
+        </button>
       </div>
 
 
+
+      {showDeleteAccount && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div className="p-6">
+              <h3 className="text-lg font-bold text-black mb-2">Delete your account?</h3>
+              <p className="text-sm text-gray-600 leading-relaxed mb-3">
+                This cannot be undone. Your profile, saved addresses, wallet balance and
+                order history will be removed from Urban Steam.
+              </p>
+              <p className="text-xs text-gray-500 leading-relaxed mb-4">
+                If you have an order in progress, or an unpaid amount, finish that first &mdash;
+                we will tell you if so.
+              </p>
+
+              {deleteError && (
+                <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-4">
+                  {deleteError}
+                </p>
+              )}
+
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleting}
+                className="w-full h-12 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-semibold text-sm"
+              >
+                {deleting ? 'Deleting...' : 'Yes, delete my account'}
+              </button>
+              <button
+                onClick={() => setShowDeleteAccount(false)}
+                disabled={deleting}
+                className="w-full h-12 mt-2 rounded-2xl border-2 border-gray-300 text-gray-700 font-semibold text-sm disabled:opacity-60"
+              >
+                Keep my account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <BottomNavigation />
     </div>
