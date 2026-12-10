@@ -17,14 +17,15 @@
  *
  * What it touches, and nothing else:
  *   - the customer with mobile 9999999999   (created or updated)
+ *   - the customer with mobile 0000000000   (created or updated)
  *   - the partner  with mobile 9999999998   (created or updated)
- *   - orders whose orderId is one of DEMO1..DEMO6, plus their reviews
+ *   - orders whose orderId is one of DEMO1..DEMO8, plus their reviews
  *   - wallet rows and notifications tagged `demoSeed: true`
  *
  * It is safe to re-run: every write is keyed on those values, so a second run
  * resets the demo data to the same state and leaves every real customer,
  * partner and order alone. Real orders already belonging to the demo customer
- * are kept, not deleted -- only the DEMO1..DEMO6 rows are rebuilt.
+ * are kept, not deleted -- only the DEMO1..DEMO8 rows are rebuilt.
  */
 const fs = require('fs')
 const path = require('path')
@@ -32,7 +33,34 @@ const mongoose = require('mongoose')
 
 const CUSTOMER_MOBILE = '9999999999'
 const PARTNER_MOBILE = '9999999998'
-const DEMO_ORDER_IDS = ['DEMO1', 'DEMO2', 'DEMO3', 'DEMO4', 'DEMO5', 'DEMO6']
+
+/**
+ * The orders waiting for the demo Captain belong to a second customer, not to
+ * the one a reviewer signs in as.
+ *
+ * Apple tests "Delete my account" (guideline 5.1.1 v), and
+ * /api/mobile/account/delete refuses while an order is in progress -- we are
+ * either holding the clothes or owed the money. If the Captain's pickup and
+ * delivery sat on the reviewer's own account, that refusal is exactly what
+ * they would hit, on the one submission meant to clear that rejection. Split
+ * in two, the account they sign in as holds only finished orders and deletes
+ * on the first tap, and the Captain app still has work to show.
+ *
+ * All zeroes is not a dialable number and is not in the OTP allowlist, so
+ * nobody can sign in as it and the Call button on the Captain's pickup card
+ * cannot reach a real person.
+ */
+const JOB_CUSTOMER_MOBILE = '0000000000'
+const DEMO_ORDER_IDS = [
+  'DEMO1',
+  'DEMO2',
+  'DEMO3',
+  'DEMO4',
+  'DEMO5',
+  'DEMO6',
+  'DEMO7',
+  'DEMO8',
+]
 
 /** Reads MONGODB_URI out of the env file; `dotenv` is not a dependency here. */
 function mongoUri() {
@@ -177,6 +205,27 @@ async function main() {
   )
   const customer = await db.collection('customers').findOne({ mobile: CUSTOMER_MOBILE })
   console.log('Customer:', customer.name, String(customer._id))
+
+  // ----------------------------------------- the customer behind the jobs
+  await db.collection('customers').updateOne(
+    { mobile: JOB_CUSTOMER_MOBILE },
+    {
+      $set: {
+        name: 'Demo Customer 2',
+        mobile: JOB_CUSTOMER_MOBILE,
+        email: 'demo.orders@urbansteam.in',
+        address: [{ ...DEMO_PICKUP, isDefault: true }],
+        walletBalance: 0,
+        dueAmount: 0,
+        isActive: true,
+        updatedAt: new Date(),
+      },
+      $setOnInsert: { createdAt: at(30), totalOrders: 0, totalSpend: 0 },
+    },
+    { upsert: true }
+  )
+  const jobCustomer = await db.collection('customers').findOne({ mobile: JOB_CUSTOMER_MOBILE })
+  console.log('Job customer:', jobCustomer.name, String(jobCustomer._id))
 
   // ------------------------------------------------------------ the Captain
   const partnerFields = {
@@ -350,6 +399,7 @@ async function main() {
     orders.push({
       ...base,
       orderId: 'DEMO3',
+      customerId: jobCustomer._id,
       partnerId: partner._id,
       items,
       itemsSubtotal: subtotal,
@@ -393,6 +443,7 @@ async function main() {
     orders.push({
       ...base,
       orderId: 'DEMO4',
+      customerId: jobCustomer._id,
       deliveryAddress: DEMO_DROP,
       partnerId: partner._id,
       items,
@@ -441,6 +492,7 @@ async function main() {
     orders.push({
       ...base,
       orderId: 'DEMO5',
+      customerId: jobCustomer._id,
       items,
       itemsSubtotal: subtotal,
       discountAmount: 0,
@@ -486,6 +538,75 @@ async function main() {
       createdAt: at(5, 8, 50),
       updatedAt: at(5, 9, 20),
     })
+  }
+
+  // 7 and 8. Two more finished orders, so the history a reviewer scrolls
+  //    through reads like an account that has been used for a while. Both sit
+  //    on the reviewer's own account and neither is in progress, so they do
+  //    not stand in the way of deleting it.
+  for (const spec of [
+    {
+      orderId: 'DEMO7',
+      days: 40,
+      items: [
+        { name: 'Blazer / Coat', quantity: 1, price: 80 },
+        { name: 'Shirt (Men)', quantity: 3, price: 15 },
+      ],
+      voucher: null,
+    },
+    {
+      orderId: 'DEMO8',
+      days: 33,
+      items: [
+        { name: 'Sweaters', quantity: 2, price: 30 },
+        { name: 'Dupatta with Starch', quantity: 2, price: 30 },
+      ],
+      voucher: 'FIRST20',
+    },
+  ]) {
+    const subtotal = money(spec.items)
+    const discount = spec.voucher ? Math.round(subtotal * 0.2) : 0
+    const d = spec.days
+    const order = {
+      ...base,
+      orderId: spec.orderId,
+      partnerId: partner._id,
+      items: spec.items,
+      itemsSubtotal: subtotal,
+      discountAmount: discount,
+      totalAmount: subtotal - discount,
+      walletUsed: 0,
+      amountPaidOnline: subtotal - discount,
+      status: 'delivered',
+      paymentStatus: 'paid',
+      paymentMethod: 'Online',
+      pickupSlot: { date: at(d), timeSlot: '10:00 AM' },
+      deliverySlot: { date: at(d - 2), timeSlot: '10:30 AM' },
+      reachedLocationAt: at(d, 10, 8),
+      pickedUpAt: at(d, 10, 22),
+      deliveredToHubAt: at(d, 12, 10),
+      hubApprovedAt: at(d, 12, 50),
+      ironingAt: at(d - 1, 10, 0),
+      processCompletedAt: at(d - 1, 16, 30),
+      outForDeliveryAt: at(d - 2, 10, 5),
+      deliveredAt: at(d - 2, 10, 55),
+      statusHistory: history([
+        ['pending', at(d, 9, 40), 'Customer'],
+        ['reached_location', at(d, 10, 8), 'Demo Captain'],
+        ['picked_up', at(d, 10, 22), 'Demo Captain'],
+        ['delivered_to_hub', at(d, 12, 10), 'Demo Captain'],
+        ['ready', at(d, 12, 50), 'Admin'],
+        ['processing', at(d, 13, 30), 'Admin'],
+        ['ironing', at(d - 1, 10, 0), 'Admin'],
+        ['process_completed', at(d - 1, 16, 30), 'Admin'],
+        ['out_for_delivery', at(d - 2, 10, 5), 'Demo Captain'],
+        ['delivered', at(d - 2, 10, 55), 'Demo Captain'],
+      ]),
+      createdAt: at(d, 9, 40),
+      updatedAt: at(d - 2, 10, 55),
+    }
+    if (spec.voucher) order.appliedVoucherCode = spec.voucher
+    orders.push(order)
   }
 
   // Rebuild only the demo rows. Any other order on the demo customer -- left
@@ -552,26 +673,28 @@ async function main() {
 
   // Counted from the orders that now exist rather than hardcoded, so the
   // profile totals agree with the history a reviewer can scroll through.
-  const all = await db
-    .collection('orders')
-    .find({ customerId: customer._id }, { projection: { status: 1, totalAmount: 1, createdAt: 1 } })
-    .toArray()
-  const placed = all.filter((o) => o.status !== 'cancelled')
-  const delivered = all.filter((o) => o.status === 'delivered')
-  const lastOrderDate = all
-    .map((o) => o.createdAt)
-    .sort((a, b) => new Date(b) - new Date(a))[0]
+  async function retotal(id) {
+    const all = await db
+      .collection('orders')
+      .find({ customerId: id }, { projection: { status: 1, totalAmount: 1, createdAt: 1 } })
+      .toArray()
+    const placed = all.filter((o) => o.status !== 'cancelled')
+    const delivered = all.filter((o) => o.status === 'delivered')
+    await db.collection('customers').updateOne(
+      { _id: id },
+      {
+        $set: {
+          totalOrders: placed.length,
+          totalSpend: delivered.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
+          lastOrderDate: all.map((o) => o.createdAt).sort((a, b) => new Date(b) - new Date(a))[0],
+        },
+      }
+    )
+    return placed.length
+  }
 
-  await db.collection('customers').updateOne(
-    { _id: customer._id },
-    {
-      $set: {
-        totalOrders: placed.length,
-        totalSpend: delivered.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
-        lastOrderDate,
-      },
-    }
-  )
+  const placedCount = await retotal(customer._id)
+  await retotal(jobCustomer._id)
 
   const partnerDeliveries = await db
     .collection('orders')
@@ -589,11 +712,11 @@ async function main() {
   })
   await db.collection('notifications').insertMany([
     {
-      title: 'Order DEMO3 is being ironed',
-      message: 'Your clothes are at the R T Nagar hub and will be out for delivery soon.',
+      title: 'Order DEMO2 delivered',
+      message: 'Thanks for using Urban Steam. Tap to rate your order.',
       targetCustomerId: String(customer._id),
       status: 'sent',
-      sentAt: at(0, 9, 30),
+      sentAt: at(10, 10, 45),
       demoSeed: true,
     },
     {
@@ -604,9 +727,33 @@ async function main() {
       sentAt: at(10, 10, 45),
       demoSeed: true,
     },
+    {
+      title: 'Rs.500 added to your wallet',
+      message: 'Your wallet credit is ready to use on your next order.',
+      targetCustomerId: String(customer._id),
+      status: 'sent',
+      sentAt: at(13, 11, 0),
+      demoSeed: true,
+    },
   ])
 
   // ------------------------------------------------------------- summary
+  const ACTIVE = [
+    'pending',
+    'reached_location',
+    'picked_up',
+    'delivered_to_hub',
+    'processing',
+    'ironing',
+    'process_completed',
+    'ready',
+    'out_for_delivery',
+  ]
+  const blocking = await db
+    .collection('orders')
+    .countDocuments({ customerId: customer._id, status: { $in: ACTIVE } })
+  const fresh = await db.collection('customers').findOne({ _id: customer._id })
+
   const summary = await db
     .collection('orders')
     .find({ customerId: customer._id }, { projection: { orderId: 1, status: 1, totalAmount: 1 } })
@@ -615,16 +762,24 @@ async function main() {
 
   console.log('')
   console.log('Customer 9999999999 / OTP 123456 -> Demo Customer')
-  console.log('  wallet Rs.' + 500 + ', dues Rs.0, orders ' + placed.length)
+  console.log(
+    '  wallet Rs.' + fresh.walletBalance + ', dues Rs.' + fresh.dueAmount + ', orders ' + placedCount
+  )
   console.log('Captain  9999999998 / OTP 123456 -> Demo Captain (KYC approved)')
   console.log('  pincodes ' + partnerFields.pincodes.join(', ') + ', deliveries ' + partnerDeliveries)
   console.log('')
-  console.log('Order history:')
+  console.log('Order history on the account a reviewer signs in as:')
   for (const o of summary) {
     console.log('  ' + o.orderId.padEnd(8) + String(o.status).padEnd(20) + 'Rs.' + o.totalAmount)
   }
   console.log('')
   console.log('Waiting for the Captain: DEMO5 (pickup), DEMO4 (delivery)')
+  console.log(
+    'Delete my account: ' +
+      (blocking === 0 && (fresh.dueAmount || 0) === 0
+        ? 'works on the first tap (nothing in progress, no dues)'
+        : 'WOULD BE REFUSED -- ' + blocking + ' order(s) in progress, Rs.' + fresh.dueAmount + ' due')
+  )
 
   await mongoose.disconnect()
 }

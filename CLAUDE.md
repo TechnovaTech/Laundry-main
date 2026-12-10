@@ -140,7 +140,8 @@ isActive`
 - `paymentStatus`, `paymentMethod`, `razorpayOrderId`, `razorpayPaymentId`
 - `appliedVoucherCode`, `previousDuePaid`, `expressDelivery`, `expressDeliveryFee`
 - `cancellationFee/Reason/cancelledAt`, `deliveryFailureReason/Fee/deliveryFailedAt`
-- `refunded`, `refundedAt`, `refundAmount`
+- `refunded`, `refundedAt`, `refundAmount`, `customerDeleted` (set when the customer
+  deletes their account; the order stays, the person is taken out of it)
 - redelivery flags: `returnToHubRequested/Approved(+At)`, `redeliveryReturnRequested/Approved(+At)`,
   `redeliveryScheduled`, `orderSuspended`, `suspensionReason`
 - timestamps per step: `reachedLocationAt, pickedUpAt, deliveredToHubAt, hubApprovedAt,
@@ -341,13 +342,20 @@ allowlisted in `admin panel/lib/testAccounts.ts`:
 
 | App | Mobile | OTP | Account |
 |---|---|---|---|
-| Customer | `9999999999` | `123456` | Demo Customer — 2 saved addresses, Rs.500 wallet, no dues, 6 orders |
+| Customer | `9999999999` | `123456` | Demo Customer — 2 saved addresses, Rs.500 wallet, no dues, 4 delivered + 1 cancelled order |
 | Captain | `9999999998` | `123456` | Demo Captain — KYC approved, 1 pickup + 1 delivery waiting |
 
 They are matched on the last ten digits, so the format the app sends does not matter.
 `admin panel/scripts/seed-demo-accounts.js` builds or resets both accounts and their
-`DEMO1`..`DEMO6` orders; it is idempotent and touches nothing else. Run it again if a
-demo order gets consumed before a review.
+`DEMO1`..`DEMO8` orders; it is idempotent and touches nothing else. Run it again if a
+demo order gets consumed, or if a reviewer deletes the demo account, before a review.
+
+The Captain's two waiting jobs belong to a **third** record, `Demo Customer 2`
+(mobile `0000000000`, not in the allowlist, so nobody can sign in as it). That split is
+load-bearing: Apple tests "Delete my account", and `/api/mobile/account/delete` refuses
+while an order is in progress. With the Captain's pickup and delivery on the reviewer's
+own account, that refusal is exactly what they would hit. As it stands the reviewer's
+account holds only finished orders and deletes on the first tap.
 
 The Captain's only service pincode is **560300**, which no hub, partner or
 `ServiceableArea` uses. That is deliberate: the numbers and the code are in a public

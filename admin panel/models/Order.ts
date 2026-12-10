@@ -65,6 +65,11 @@ const OrderSchema = new mongoose.Schema({
   deliveryFailureReason: String,
   deliveryFailureFee: { type: Number, default: 0 },
   deliveryFailedAt: Date,
+  // Set when the customer deletes their account. The order stays as a business
+  // record with the person taken out of it. It has to be declared here: without
+  // it Mongoose's strict mode dropped the field on the way in, so the flag the
+  // delete route sets was never actually stored.
+  customerDeleted: { type: Boolean, default: false },
   refunded: { type: Boolean, default: false },
   refundedAt: Date,
   refundAmount: { type: Number, default: 0 },
