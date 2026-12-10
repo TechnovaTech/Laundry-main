@@ -19,10 +19,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-  // Changing this is an administrator's job, and until now anybody could.
-  const denied = requireAdmin(request)
-  if (denied) return denied
-
+    // No admin check here on purpose. This is the captain sending in their own
+    // documents from the app, which is the one thing every new captain has to
+    // do before they can work -- the guard that used to sit here locked all of
+    // them out with a 401.
     await connectDB()
     const { id } = await params
     const body = await request.json()
@@ -59,6 +59,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Approving or rejecting a KYC is an administrator's job. Without this a
+    // captain could mark their own documents verified and start taking orders.
+    const denied = requireAdmin(request)
+    if (denied) return denied
+
     await connectDB()
     const { id } = await params
     const { action, reason } = await request.json()
