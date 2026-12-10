@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Partnerapp</string>
+	<string>Urban Steam Captain</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Urban Steam Captain needs access to your camera to photograph the garments you collect at pickup.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Urban Steam Captain needs access to your photo library to attach pickup photos and your identity documents.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Urban Steam Captain needs your location to navigate to pickup and delivery addresses.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
