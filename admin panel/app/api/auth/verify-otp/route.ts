@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { verifyOtp, OTP_TTL_MINUTES } from '@/lib/otpStore';
+import { isDemoPhone, DEMO_OTP } from '@/lib/testAccounts';
 
 export async function POST(request: Request) {
   try {
@@ -22,11 +23,12 @@ export async function POST(request: Request) {
 
     const result = verifyOtp(phone, code);
 
-    // Test phone number for Google Play review
-    const isTestPhone = phone === '+919999999999';
+    // The app-store review accounts always accept the one fixed code, so a
+    // reviewer with no Indian number can still sign in.
+    const isDemo = isDemoPhone(phone);
     // Development bypass: accept 123456 or stored OTP
     const isDevelopment = process.env.NODE_ENV !== 'production';
-    const bypass = (isDevelopment && code === '123456') || (isTestPhone && code === '123456');
+    const bypass = (isDevelopment && code === DEMO_OTP) || (isDemo && code === DEMO_OTP);
     const isValidOtp = result.ok || bypass;
 
     console.log('Verify result:', result.ok ? (result.replay ? 'ok (repeat request)' : 'ok') : result.reason);

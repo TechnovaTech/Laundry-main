@@ -180,7 +180,7 @@ All routes are unauthenticated (see 9.1). CORS is `*` for `/api/*` via `middlewa
 **Auth**
 | Route | Used by | Notes |
 |---|---|---|
-| `POST /api/auth/send-otp` | customer, partner | Sends OTP via Indori SMS. OTPs live in an **in-memory Map** (`lib/otpStore.ts`) — lost on restart. `+919999999999` / `123456` is a permanent test backdoor; outside production any number accepts `123456`. |
+| `POST /api/auth/send-otp` | customer, partner | Sends OTP via Indori SMS. OTPs live in an **in-memory Map** (`lib/otpStore.ts`) — lost on restart. The app-store demo numbers in `lib/testAccounts.ts` (`9999999999` customer, `9999999998` Captain) skip the SMS, always accept `123456`, and are exempt from the send rate limit; outside production any number accepts `123456`. |
 | `POST /api/auth/verify-otp` | customer, partner | Returns a JWT that nothing ever verifies. |
 | `POST /api/auth/google-login` | customer, partner | Verifies the Google id_token against several client IDs. `role: 'customer' \| 'partner'`. |
 | `POST /api/auth/apple-login` | customer (iOS) | Verifies the Apple identity token. |
@@ -334,6 +334,27 @@ localStorage keys: `customerId`, `authToken`, `userName`, `userMobile`, `custome
 localStorage keys: `partnerId`, `authToken`, `partnerMobile`, `partner_notifications`,
 `partner_read_notifications`, `partner_deleted_notifications`.
 KYC gates the app: `approved` → work screens; `pending`/`rejected` → `/profile/kyc-details`.
+
+**App-store demo accounts.** Apple and Google both require a sign-in a reviewer can
+actually use, and a reviewer has no Indian number to receive our SMS. Two numbers are
+allowlisted in `admin panel/lib/testAccounts.ts`:
+
+| App | Mobile | OTP | Account |
+|---|---|---|---|
+| Customer | `9999999999` | `123456` | Demo Customer — 2 saved addresses, Rs.500 wallet, no dues, 6 orders |
+| Captain | `9999999998` | `123456` | Demo Captain — KYC approved, 1 pickup + 1 delivery waiting |
+
+They are matched on the last ten digits, so the format the app sends does not matter.
+`admin panel/scripts/seed-demo-accounts.js` builds or resets both accounts and their
+`DEMO1`..`DEMO6` orders; it is idempotent and touches nothing else. Run it again if a
+demo order gets consumed before a review.
+
+The Captain's only service pincode is **560300**, which no hub, partner or
+`ServiceableArea` uses. That is deliberate: the numbers and the code are in a public
+repo, so anyone can sign in as this Captain, and a live pincode would hand them real
+customers' names, phones and addresses (`GET /api/orders` is unfiltered — see 9.1) plus
+the ability to claim real pickups. It also stops a real captain claiming the demo job
+mid-review.
 
 **Admin panel:** `POST /api/admin-login` → the response object is stored in
 `localStorage.adminUser`. No token, no expiry, `middleware.ts` does not check pages.

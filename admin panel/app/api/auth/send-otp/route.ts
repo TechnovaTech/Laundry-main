@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { saveOtp, pendingCount, canSendOtp, noteOtpSent } from '@/lib/otpStore';
 import { IndoriSmsService } from '@/lib/indoriSms';
+import { isDemoPhone, DEMO_OTP } from '@/lib/testAccounts';
 
 export async function POST(request: Request) {
   try {
@@ -8,6 +9,18 @@ export async function POST(request: Request) {
 
     if (!phone) {
       return NextResponse.json({ success: false, error: 'Phone number is required' }, { status: 400 });
+    }
+
+    // The app-store review accounts, handled before anything else. No SMS goes
+    // out for these, so there is nothing to meter, and a reviewer retrying the
+    // screen a few times must never be locked out by the rate limit below.
+    if (isDemoPhone(phone)) {
+      saveOtp(phone, DEMO_OTP);
+      console.log('Demo review number used the fixed code');
+      return NextResponse.json({
+        success: true,
+        message: 'OTP sent successfully',
+      });
     }
 
     // One number, a handful of codes an hour. Every send is a real billable SMS
@@ -27,17 +40,6 @@ export async function POST(request: Request) {
         },
         { status: 429, headers: { 'Retry-After': String(wait) } }
       );
-    }
-
-    // Test phone number for Google Play review
-    if (phone === '+919999999999') {
-      saveOtp(phone, '123456');
-      noteOtpSent(phone);
-      console.log('Test number used the fixed review code');
-      return NextResponse.json({
-        success: true,
-        message: 'Test OTP sent successfully'
-      });
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
