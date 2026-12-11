@@ -4,11 +4,9 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Toast from "@/components/Toast";
 import ConfirmModal from "@/components/ConfirmModal";
-import LeafletMap from "@/components/LeafletMap";
+import AddressMapPanel from "@/components/AddressMapPanel";
 import { API_URL } from '@/config/api';
 import { getOrderBreakdown } from '@/utils/orderBreakdown';
-import { directionsUrl, locationAccuracyLabel } from '@/utils/mapLinks';
-import LiveNavigationMap from '@/components/LiveNavigationMap';
 
 // Live countdown for Express Delivery orders only (12hr SLA).
 function formatCountdown(expectedDeliveryAt: string, now: Date): { text: string; overdue: boolean } {
@@ -78,25 +76,12 @@ function DeliveryDetailsContent() {
         </div>
       </header>
 
-      {/* Map with overlay */}
-      <div className="mt-3 mx-4 relative rounded-xl overflow-hidden h-48">
-        {(order.deliveryAddress || order.pickupAddress) ? (
-          <LeafletMap address={order.deliveryAddress || order.pickupAddress} />
-        ) : (
-          <div className="w-full h-full bg-gray-100 flex items-center justify-center rounded-xl">
-            <div className="text-center">
-              <span className="text-4xl mb-2 block">📍</span>
-              <p className="text-gray-500 text-sm">No delivery address</p>
-            </div>
-          </div>
-        )}
-      </div>
-
+      {/* Where it is going, and the button that takes the captain there */}
       <div className="mt-3 mx-4">
-        <LiveNavigationMap
-          destination={order.deliveryAddress || order.pickupAddress}
+        <AddressMapPanel
+          address={order.deliveryAddress || order.pickupAddress}
           label="Delivery location"
-          customerName={order.customerId?.name}
+          name={order.customerId?.name}
         />
       </div>
 

@@ -4,10 +4,8 @@ import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import Toast from "@/components/Toast";
-import LeafletMap from "@/components/LeafletMap";
+import AddressMapPanel from "@/components/AddressMapPanel";
 import { API_URL } from '@/config/api';
-import { directionsUrl, locationAccuracyLabel } from '@/utils/mapLinks';
-import LiveNavigationMap from '@/components/LiveNavigationMap';
 
 interface Order {
   _id: string;
@@ -93,10 +91,10 @@ function StartPickupContent() {
       </header>
 
       <div className="mt-3 mx-4">
-        <LiveNavigationMap
-          destination={order.pickupAddress}
+        <AddressMapPanel
+          address={order.pickupAddress}
           label="Pickup location"
-          customerName={order.customerId?.name}
+          name={order.customerId?.name}
         />
       </div>
 

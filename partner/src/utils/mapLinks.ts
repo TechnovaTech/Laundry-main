@@ -6,7 +6,7 @@
  * has dropped a pin we navigate to those coordinates instead, which is exact.
  */
 
-type Addressish = {
+export type Addressish = {
   street?: string;
   city?: string;
   state?: string;

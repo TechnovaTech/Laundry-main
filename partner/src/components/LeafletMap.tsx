@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
-import { embedUrl } from '@/utils/mapLinks';
+import { embedUrl, type Addressish } from '@/utils/mapLinks';
 
 interface LeafletMapProps {
-  address: {
-    street: string;
-    city: string;
-    state: string;
-    pincode: string;
-    // Present once the customer has pinned their door
-    latitude?: number;
-    longitude?: number;
-  };
+  // Every part is optional, which is what embedUrl already copes with: a
+  // pinned door needs no text, and a half-filled address still finds a street.
+  address: Addressish;
 }
 
 const LeafletMap = ({ address }: LeafletMapProps) => {

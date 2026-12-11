@@ -570,6 +570,18 @@ Ask the owner before "fixing" anything here; some of it is load-bearing.
   `com.urbansteam.customerapp`. Versions: Android/package.json 2.1.0, iOS `MARKETING_VERSION 3.0`.
 - `customer/src/components/LeafletMap.tsx` and the partner equivalent are **not** Leaflet —
   they're Google Maps `<iframe>` embeds. `leaflet`/`react-leaflet` are installed but unused.
+- **Maps cost money, and only one screen still spends it.** A Google Maps API key is
+  billable: Google serves no Maps API at all to a project without billing attached.
+  Today exactly one place uses one — `customer/src/components/LocationPicker.tsx`, the
+  pin-drop on Add Address (one map load and one geocode per address saved, so a handful
+  of calls a month). Everything else is free and must stay that way:
+  the `LeafletMap` previews are keyless `output=embed` iframes, and the Captain's
+  **Navigate** button (`partner/src/utils/mapLinks.ts`) is an ordinary link that opens
+  the phone's own Google Maps at the customer's pinned coordinates.
+  The Captain app had an in-app live-tracking panel that asked for a fresh route every
+  20 seconds; it was removed in Dec 2026 because it was the entire Google bill and the
+  phone's Maps app navigates better. Don't reintroduce an in-app route renderer, and
+  don't add Places Autocomplete, without pricing it first.
 - `customer/src/pages/VideoSplash.tsx` plays a Lottie animation, not `splash.mp4`.
 - `customer/src/pages/Booking.tsx` is the **legacy** booking screen, reachable only from the
   Wallet and Refer & Earn nav bars. The live flow is `Prices → Cart → ContinueBooking`.
