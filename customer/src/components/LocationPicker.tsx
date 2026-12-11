@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crosshair, MapPin, Loader2 } from 'lucide-react';
+import { Crosshair, MapPin, Loader2, Maximize2, Check } from 'lucide-react';
 
 export interface PickedLocation {
   latitude: number;
@@ -52,6 +52,9 @@ const LocationPicker = ({ address, value, onChange }: LocationPickerProps) => {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
+  // A 224px map is a hard place to put a pin on a door. Full screen is the
+  // same map, same marker -- only the box around it grows.
+  const [expanded, setExpanded] = useState(false);
 
   const publish = (lat: number, lng: number) => {
     onChange({ latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) });
@@ -128,6 +131,40 @@ const LocationPicker = ({ address, value, onChange }: LocationPickerProps) => {
     // Built once; later address edits should not rebuild the map under the pin
   }, []);
 
+  /**
+   * Grows or shrinks the map.
+   *
+   * The container element never moves in the tree -- only its classes change --
+   * so the Google map instance bound to it survives. It does have to be told
+   * the box changed, and re-centred, or the pin ends up off the edge.
+   */
+  const setSize = (next: boolean) => {
+    setExpanded(next);
+    window.setTimeout(() => {
+      const map = mapRef.current;
+      const marker = markerRef.current;
+      if (!map || !marker) return;
+      const google = (window as any).google;
+      google?.maps?.event?.trigger(map, 'resize');
+      const position = marker.getPosition();
+      if (position) map.panTo(position);
+      if (next && map.getZoom() < 17) map.setZoom(17);
+    }, 80);
+  };
+
+  // Nothing behind the full-screen map should scroll under it.
+  useEffect(() => {
+    if (!expanded) return;
+    const root = document.getElementById('root');
+    const previous = { body: document.body.style.overflow, root: root?.style.overflow };
+    document.body.style.overflow = 'hidden';
+    if (root) root.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous.body;
+      if (root) root.style.overflow = previous.root ?? '';
+    };
+  }, [expanded]);
+
   const useMyLocation = () => {
     if (!navigator.geolocation) {
       setError('This device cannot share its location.');
@@ -154,16 +191,51 @@ const LocationPicker = ({ address, value, onChange }: LocationPickerProps) => {
   };
 
   return (
-    <div className="bg-white rounded-2xl p-4 shadow-lg">
-      <h3 className="text-base font-bold text-black mb-1 flex items-center gap-2">
-        <MapPin className="w-4 h-4" style={{ color: '#452D9B' }} />
-        Pin your exact location
-      </h3>
-      <p className="text-xs text-gray-600 mb-3">
-        Drag the pin to your door. This is the point your captain will navigate to.
-      </p>
+    <div
+      className={
+        expanded
+          ? 'fixed inset-0 z-[60] bg-white flex flex-col'
+          : 'bg-white rounded-2xl p-4 shadow-lg'
+      }
+      style={
+        expanded
+          ? {
+              paddingTop: 'env(safe-area-inset-top, 0px)',
+              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+            }
+          : undefined
+      }
+    >
+      <div className={expanded ? 'flex items-start justify-between gap-3 px-4 pt-3 pb-2' : ''}>
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-black mb-1 flex items-center gap-2">
+            <MapPin className="w-4 h-4 flex-shrink-0" style={{ color: '#452D9B' }} />
+            Pin your exact location
+          </h3>
+          <p className="text-xs text-gray-600 mb-3">
+            Drag the pin to your door. This is the point your captain will navigate to.
+          </p>
+        </div>
+        {expanded && (
+          <button
+            type="button"
+            onClick={() => setSize(false)}
+            className="flex-shrink-0 h-9 px-4 rounded-full text-white text-sm font-semibold flex items-center gap-1.5"
+            style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)' }}
+          >
+            <Check className="w-4 h-4" />
+            Done
+          </button>
+        )}
+      </div>
 
-      <div className="relative h-56 rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
+      <div
+        className={
+          expanded
+            ? 'relative flex-1 border-y border-gray-200 bg-gray-100'
+            : 'relative h-56 rounded-xl overflow-hidden border border-gray-200 bg-gray-100'
+        }
+      >
         <div ref={containerRef} className="w-full h-full" />
         {!ready && !error && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-gray-500">
@@ -177,27 +249,45 @@ const LocationPicker = ({ address, value, onChange }: LocationPickerProps) => {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={useMyLocation}
-        disabled={locating || !ready}
-        className="w-full mt-3 h-11 rounded-2xl font-semibold text-white text-sm flex items-center justify-center gap-2 disabled:opacity-60"
-        style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)' }}
-      >
-        {locating
-          ? <><Loader2 className="w-4 h-4 animate-spin" /> Finding you...</>
-          : <><Crosshair className="w-4 h-4" /> Use my current location</>}
-      </button>
-
-      {value?.latitude ? (
-        <p className="text-[11px] text-green-700 mt-2 text-center">
-          Pinned at {value.latitude.toFixed(5)}, {value.longitude.toFixed(5)}
-        </p>
-      ) : (
-        <p className="text-[11px] text-gray-500 mt-2 text-center">
-          No pin set yet — your captain will only have the typed address.
-        </p>
+      {/* Below the map, not on it. Google draws its own panels over the top
+          right corner -- a watermark, and a dialog when something is wrong
+          with the key -- and a control hidden under one of those is a control
+          nobody finds. */}
+      {!expanded && (
+        <button
+          type="button"
+          onClick={() => setSize(true)}
+          disabled={!ready || !!error}
+          className="mt-2 w-full h-10 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold text-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          <Maximize2 className="w-3.5 h-3.5" style={{ color: '#452D9B' }} />
+          Open full screen to place the pin
+        </button>
       )}
+
+      <div className={expanded ? 'px-4 pt-3' : ''}>
+        <button
+          type="button"
+          onClick={useMyLocation}
+          disabled={locating || !ready}
+          className="w-full mt-3 h-11 rounded-2xl font-semibold text-white text-sm flex items-center justify-center gap-2 disabled:opacity-60"
+          style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)' }}
+        >
+          {locating
+            ? <><Loader2 className="w-4 h-4 animate-spin" /> Finding you...</>
+            : <><Crosshair className="w-4 h-4" /> Use my current location</>}
+        </button>
+
+        {value?.latitude ? (
+          <p className="text-[11px] text-green-700 mt-2 text-center">
+            Pinned at {value.latitude.toFixed(5)}, {value.longitude.toFixed(5)}
+          </p>
+        ) : (
+          <p className="text-[11px] text-gray-500 mt-2 text-center">
+            No pin set yet — your captain will only have the typed address.
+          </p>
+        )}
+      </div>
     </div>
   );
 };
