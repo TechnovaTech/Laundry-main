@@ -7,6 +7,9 @@ import { API_URL } from '@/config/api';
 export default function ProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [partnerData, setPartnerData] = useState({
     name: "",
     mobile: "",
@@ -83,9 +86,9 @@ export default function ProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const handleLogout = () => {
-    // Clear everything belonging to this captain, not just the id and token, so the
-    // next person to sign in on this device cannot inherit the previous one's data.
+  // Clear everything belonging to this captain, not just the id and token, so the
+  // next person to sign in on this device cannot inherit the previous one's data.
+  const clearStoredAccount = () => {
     const keys = [
       "partnerId", "authToken", "partnerMobile",
       "partner_notifications", "partner_read_notifications", "partner_deleted_notifications",
@@ -97,9 +100,45 @@ export default function ProfilePage() {
       // make one more call under the captain who just left.
       window.dispatchEvent(new Event(AUTH_CHANGED));
     } catch (error) {
-      console.error("Could not fully clear stored data on logout:", error);
+      console.error("Could not fully clear stored data:", error);
     }
+  };
+
+  const handleLogout = () => {
+    clearStoredAccount();
     router.push("/");
+  };
+
+  // Apple requires an app that lets people make an account to let them delete
+  // it from inside the app, with no email or phone call in the way
+  // (guideline 5.1.1(v)). The server decides whose account this is from the
+  // sign-in token, so a request can only ever delete the account it belongs to.
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const token = localStorage.getItem("authToken") || "";
+      const response = await fetch(`${API_URL}/api/mobile/partners/account/delete`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data?.success) {
+        setDeleteError(data?.error || "Could not delete your account. Please try again.");
+        setDeleting(false);
+        return;
+      }
+
+      clearStoredAccount();
+      router.push("/");
+    } catch {
+      setDeleteError("We could not reach the server. Please check your connection and try again.");
+      setDeleting(false);
+    }
   };
 
   if (loading) {
@@ -246,8 +285,56 @@ export default function ProfilePage() {
             </svg>
             Logout
           </button>
+
+          {/* Quieter than Logout on purpose: the destructive one should not be
+              the easiest thing on the screen to hit. */}
+          <button
+            onClick={() => { setDeleteError(""); setShowDelete(true); }}
+            className="w-full mt-4 text-sm text-gray-500 hover:text-red-600 underline"
+          >
+            Delete my account
+          </button>
         </div>
       </div>
+
+      {showDelete && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div className="p-6">
+              <h3 className="text-lg font-bold text-black mb-2">Delete your account?</h3>
+              <p className="text-sm text-gray-600 leading-relaxed mb-3">
+                This cannot be undone. Your profile, documents and bank details will be
+                removed from Urban Steam, and you will no longer receive pickups.
+              </p>
+              <p className="text-xs text-gray-500 leading-relaxed mb-4">
+                If you are carrying an order right now, finish that first &mdash; we will
+                tell you if so.
+              </p>
+
+              {deleteError && (
+                <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-4">
+                  {deleteError}
+                </p>
+              )}
+
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleting}
+                className="w-full bg-red-600 disabled:bg-red-300 text-white py-3 rounded-xl font-semibold"
+              >
+                {deleting ? "Deleting…" : "Yes, delete my account"}
+              </button>
+              <button
+                onClick={() => setShowDelete(false)}
+                disabled={deleting}
+                className="w-full mt-2 py-3 rounded-xl font-medium text-gray-600"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -34,7 +34,31 @@ const ACTIVE_STATUSES = [
   'out_for_delivery',
 ]
 
-function phoneFromToken(request: NextRequest): string | null {
+/**
+ * Who the caller is, from the token they hold.
+ *
+ * The three ways into this app do not issue the same claims, which is why
+ * this reads both:
+ *
+ *   phone + OTP          { phone, role }
+ *   Google sign-in       { customerId, email }
+ *   Sign in with Apple   { customerId, email }
+ *
+ * Reading only `phone` meant anyone signed in with Google or Apple was told
+ * "Please sign in again" and could never delete their account -- and Apple's
+ * own reviewer signs in with Apple, because guideline 4.8 is why that button
+ * is there at all. So 5.1.1(v) failed for exactly the person checking it.
+ *
+ * Both claims come out of a token this server signed, so either is as
+ * trustworthy as the other, and a caller still cannot name an account that is
+ * not their own.
+ *
+ * Taking the id as well as the number also fixes it for phones already in
+ * people's hands: nothing about the tokens those builds hold has to change.
+ */
+type Caller = { phone?: string; customerId?: string }
+
+function callerFromToken(request: NextRequest): Caller | null {
   const header = request.headers.get('authorization') || ''
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
   if (!token) return null
@@ -45,8 +69,16 @@ function phoneFromToken(request: NextRequest): string | null {
   try {
     const claims = jwt.verify(token, secret)
     if (!claims || typeof claims !== 'object') return null
-    const phone = (claims as { phone?: unknown }).phone
-    return typeof phone === 'string' && phone.trim() ? phone.trim() : null
+
+    const phoneClaim = (claims as { phone?: unknown }).phone
+    const idClaim = (claims as { customerId?: unknown }).customerId
+
+    const phone = typeof phoneClaim === 'string' && phoneClaim.trim() ? phoneClaim.trim() : undefined
+    const customerId =
+      typeof idClaim === 'string' && idClaim.trim() ? idClaim.trim() : undefined
+
+    if (!phone && !customerId) return null
+    return { phone, customerId }
   } catch {
     return null
   }
@@ -54,15 +86,15 @@ function phoneFromToken(request: NextRequest): string | null {
 
 export async function POST(request: NextRequest) {
   try {
-    let phone: string | null
+    let caller: Caller | null
     try {
-      phone = phoneFromToken(request)
+      caller = callerFromToken(request)
     } catch (error) {
       console.error('account delete: cannot verify tokens —', (error as Error).message)
       return NextResponse.json({ success: false, error: 'Server configuration error' }, { status: 500 })
     }
 
-    if (!phone) {
+    if (!caller) {
       return NextResponse.json(
         { success: false, error: 'Please sign in again before deleting your account.' },
         { status: 401 }
@@ -71,13 +103,23 @@ export async function POST(request: NextRequest) {
 
     await dbConnect()
 
-    // The number in the token is the only one this caller may act on. A phone
-    // may be stored with or without the country code, so both are accepted.
-    const bare = phone.replace(/^\+?91/, '')
-    const customer = await Customer.findOne({ mobile: { $in: [phone, bare, `+91${bare}`, `91${bare}`] } })
+    // Only the account the token names. The id is preferred when the token
+    // carries one, because a Google or Apple signup has a placeholder mobile
+    // (google_<sub>) that no phone lookup would ever match.
+    let customer = null
+    if (caller.customerId) {
+      customer = await Customer.findById(caller.customerId).catch(() => null)
+    }
+    if (!customer && caller.phone) {
+      // A number may be stored with or without the country code.
+      const bare = caller.phone.replace(/^\+?91/, '')
+      customer = await Customer.findOne({
+        mobile: { $in: [caller.phone, bare, `+91${bare}`, `91${bare}`] },
+      })
+    }
 
     if (!customer) {
-      return NextResponse.json({ success: false, error: 'No account found for this number.' }, { status: 404 })
+      return NextResponse.json({ success: false, error: 'No account found to delete.' }, { status: 404 })
     }
 
     const Order = (await import('@/models/Order')).default
@@ -131,7 +173,9 @@ export async function POST(request: NextRequest) {
     await Customer.findByIdAndDelete(customer._id)
 
     console.log(
-      `Account deleted for ${bare}: ${anonymised.modifiedCount} order(s) anonymised, ` +
+      // The id, not the number: a number in the log is a person, and this
+      // line outlives the record it is about.
+      `Account deleted (${customer._id}): ${anonymised.modifiedCount} order(s) anonymised, ` +
         `${wallet.deletedCount} wallet record(s) and ${reviews.deletedCount} review(s) removed`
     )
 

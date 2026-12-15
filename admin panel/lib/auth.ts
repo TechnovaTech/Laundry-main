@@ -39,6 +39,19 @@ function secret(): string {
   return value;
 }
 
+/**
+ * The same secret, for the routes that sign the apps' own sign-in tokens.
+ *
+ * Exported so none of them can quietly reintroduce the `|| 'your-secret-key'`
+ * fallback this file removed. A token signed with a value published in the
+ * source is a token anyone can mint, and those tokens now say which account
+ * may be deleted -- so a fallback here would hand out everyone's account.
+ * Failing to start is the right answer when the secret is missing.
+ */
+export function jwtSecret(): string {
+  return secret();
+}
+
 export function signAdminToken(claims: AdminClaims): string {
   return jwt.sign(claims, secret(), {
     expiresIn: ADMIN_TOKEN_TTL,

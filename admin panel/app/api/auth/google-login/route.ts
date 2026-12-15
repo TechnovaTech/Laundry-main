@@ -4,6 +4,7 @@ import dbConnect from '@/lib/mongodb';
 import Customer from '@/models/Customer';
 import Partner from '@/models/Partner';
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '@/lib/auth';
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -89,7 +90,7 @@ export async function POST(request: NextRequest) {
 
       const token = jwt.sign(
         { customerId: customer._id, email: customer.email },
-        process.env.JWT_SECRET || 'your-secret-key',
+        jwtSecret(),
         { expiresIn: '30d' }
       );
 
@@ -131,7 +132,7 @@ export async function POST(request: NextRequest) {
 
       const token = jwt.sign(
         { partnerId: partner._id, email: partner.email },
-        process.env.JWT_SECRET || 'your-secret-key',
+        jwtSecret(),
         { expiresIn: '30d' }
       );
 

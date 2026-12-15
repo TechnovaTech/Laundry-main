@@ -3,6 +3,7 @@ import appleSignin from 'apple-signin-auth';
 import dbConnect from '@/lib/mongodb';
 import Customer from '@/models/Customer';
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '@/lib/auth';
 
 const APPLE_BUNDLE_ID = 'com.acsgroup.urbansteam.customer';
 
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
 
     const token = jwt.sign(
       { customerId: customer._id, email: customer.email },
-      process.env.JWT_SECRET || 'your-secret-key',
+      jwtSecret(),
       { expiresIn: '30d' }
     );
 
