@@ -34,17 +34,32 @@ export async function POST(request: NextRequest) {
       console.log('New partner created:', partner._id)
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString()
-    console.log('OTP generated for partner:', otp)
-    
+    // No code is minted or returned here, and none is written to the log.
+    // This used to generate a six-digit number, print it, and hand it back in
+    // the response -- so anyone who knew a captain's phone number could ask
+    // for their code and read it straight out of the reply. The code was never
+    // stored either, so it could not have signed anyone in: it was a leak with
+    // no purpose. Phone sign-in runs through /api/auth/send-otp and
+    // /api/auth/verify-otp; this route only resolves the account.
+    //
+    // The partner document is no longer returned whole. It carries the
+    // Aadhaar and licence scans as base64 and the captain's bank account and
+    // IFSC, none of which a caller needs to know who they are, and all of
+    // which were being handed out for any phone number.
     return NextResponse.json({
       success: true,
       data: {
         partnerId: partner._id,
-        otp,
-        message: 'OTP sent successfully',
+        message: 'Account ready',
         isExistingUser: !!partner.name && partner.name !== 'Partner',
-        partner: partner
+        partner: {
+          _id: partner._id,
+          name: partner.name,
+          mobile: partner.mobile,
+          kycStatus: partner.kycStatus,
+          isActive: partner.isActive,
+          isVerified: partner.isVerified,
+        },
       }
     })
   } catch (error) {
