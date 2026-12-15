@@ -6,10 +6,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        guard let windowScene = (scene as? UIWindowScene) else { return }
-        
-        window = UIWindow(windowScene: windowScene)
-        window?.makeKeyAndVisible()
+        // UIKit has already built `window` from Main.storyboard (Info.plist
+        // UISceneStoryboardFile). Don't replace it: a new UIWindow has no
+        // Capacitor view controller and the app shows a blank screen.
+        guard scene is UIWindowScene else { return }
+
+        // With scenes, a URL that cold-launches the app arrives here rather
+        // than in AppDelegate's open-url method, so hand it to Capacitor too.
+        if let url = connectionOptions.urlContexts.first?.url {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
+        }
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {

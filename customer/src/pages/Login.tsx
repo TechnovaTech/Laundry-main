@@ -45,7 +45,10 @@ const Login = () => {
     try {
       // Initialize GoogleAuth with correct client IDs
       await GoogleAuth.initialize({
-        clientId: '514222866895-c11vn2eb5u15hi6d5ib0eb4d10cdo3oq.apps.googleusercontent.com',
+        // iOS needs its own client ID; any other one crashes the sign-in.
+        clientId: Capacitor.getPlatform() === 'ios'
+          ? '514222866895-k3hh69u3gir8ujv2bimut749b9g5tvsf.apps.googleusercontent.com'
+          : '514222866895-c11vn2eb5u15hi6d5ib0eb4d10cdo3oq.apps.googleusercontent.com',
         scopes: ['profile', 'email'],
         grantOfflineAccess: true,
       });

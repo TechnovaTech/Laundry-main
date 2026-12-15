@@ -56,7 +56,10 @@ export default function Login() {
       if (!(window as any).googleAuthInitialized) {
         console.log('GoogleAuth not initialized, initializing now...');
         await GoogleAuth.initialize({
-          clientId: '514222866895-13bj0clqdvkihfpockb9bmkn9ufbvinf.apps.googleusercontent.com',
+          // iOS needs its own client ID; any other one crashes the sign-in.
+          clientId: Capacitor.getPlatform() === 'ios'
+            ? '514222866895-djikt4rtlktpb3brq7oen1jsr8no3to9.apps.googleusercontent.com'
+            : '514222866895-13bj0clqdvkihfpockb9bmkn9ufbvinf.apps.googleusercontent.com',
           scopes: ['profile', 'email'],
           grantOfflineAccess: true,
         });
@@ -107,7 +110,7 @@ export default function Login() {
   const handleAppleSignIn = async () => {
     try {
       const result = await SignInWithApple.authorize({
-        clientId: 'com.urbansteam.partner',
+        clientId: 'com.urbansteam.partnerapp',
         redirectURI: 'https://urbansteam.in',
         scopes: 'name email',
         state: '',

@@ -17,12 +17,14 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 const GOOGLE_WEB_CLIENT_ID = "514222866895-c11vn2eb5u15hi6d5ib0eb4d10cdo3oq.apps.googleusercontent.com";
+const GOOGLE_IOS_CLIENT_ID = "514222866895-k3hh69u3gir8ujv2bimut749b9g5tvsf.apps.googleusercontent.com";
 
 // Initialize Google Auth for Capacitor with proper error handling
 if (Capacitor.isNativePlatform()) {
   try {
     GoogleAuth.initialize({
-      clientId: GOOGLE_WEB_CLIENT_ID,
+      // iOS needs its own client ID; any other one crashes the sign-in.
+      clientId: Capacitor.getPlatform() === 'ios' ? GOOGLE_IOS_CLIENT_ID : GOOGLE_WEB_CLIENT_ID,
       scopes: ['profile', 'email'],
       grantOfflineAccess: true,
     });

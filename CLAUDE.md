@@ -61,7 +61,9 @@ delivers them back.
   `master`). This is the active repo as of 2026-09-25. The older
   `TechnovaTech/Laundry-main` repo is no longer connected — don't push there.
 - **App IDs:** customer `com.acsgroup.urbansteam.customer` (Android build.gradle still says
-  `com.urbansteam.customerapp` — mismatch, see 9.4), partner `com.urbansteam.partner`
+  `com.urbansteam.customerapp` — mismatch, see 9.4), partner
+  `com.urbansteam.partner` on Android and `com.urbansteam.partnerapp` on iOS
+  (the Play Store and App Store Connect ids, so don't unify them)
 
 ```
 Customer app (Android/iOS) ─┐

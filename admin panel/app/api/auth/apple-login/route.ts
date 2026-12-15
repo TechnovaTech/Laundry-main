@@ -17,7 +17,8 @@ import { jwtSecret } from '@/lib/auth';
  */
 const APPLE_BUNDLE_IDS: Record<string, string> = {
   customer: 'com.acsgroup.urbansteam.customer',
-  partner: 'com.urbansteam.partner',
+  // iOS only. The Android app is still com.urbansteam.partner.
+  partner: 'com.urbansteam.partnerapp',
 };
 
 export async function OPTIONS(request: NextRequest) {
