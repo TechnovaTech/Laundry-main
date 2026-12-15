@@ -5,6 +5,9 @@ const PartnerSchema = new mongoose.Schema({
   mobile: { type: String, required: true, unique: true },
   email: { type: String },
   googleId: { type: String, unique: true, sparse: true },
+  // Sign in with Apple. Sparse so the captains who sign in by phone -- almost
+  // all of them -- do not all collide on a missing value.
+  appleId: { type: String, unique: true, sparse: true },
   profileImage: { type: String },
   vehicleNumber: String,
   vehicleType: String,

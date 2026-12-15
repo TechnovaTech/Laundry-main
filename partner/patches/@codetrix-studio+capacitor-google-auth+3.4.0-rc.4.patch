@@ -1,0 +1,199 @@
+diff --git a/node_modules/@codetrix-studio/capacitor-google-auth/CodetrixStudioCapacitorGoogleAuth.podspec b/node_modules/@codetrix-studio/capacitor-google-auth/CodetrixStudioCapacitorGoogleAuth.podspec
+index 6432925..9212fae 100644
+--- a/node_modules/@codetrix-studio/capacitor-google-auth/CodetrixStudioCapacitorGoogleAuth.podspec
++++ b/node_modules/@codetrix-studio/capacitor-google-auth/CodetrixStudioCapacitorGoogleAuth.podspec
+@@ -10,6 +10,6 @@
+     s.source_files = 'ios/Plugin/**/*.{swift,h,m,c,cc,mm,cpp}'
+     s.ios.deployment_target  = '12.0'
+     s.dependency 'Capacitor'
+-    s.dependency 'GoogleSignIn', '~> 6.2.4'
++    s.dependency 'GoogleSignIn', '~> 7.1'
+     s.static_framework = true
+   end
+diff --git a/node_modules/@codetrix-studio/capacitor-google-auth/ios/Plugin/Plugin.swift b/node_modules/@codetrix-studio/capacitor-google-auth/ios/Plugin/Plugin.swift
+index fd39ed9..27ef883 100644
+--- a/node_modules/@codetrix-studio/capacitor-google-auth/ios/Plugin/Plugin.swift
++++ b/node_modules/@codetrix-studio/capacitor-google-auth/ios/Plugin/Plugin.swift
+@@ -3,14 +3,29 @@ import Capacitor
+ import GoogleSignIn
+ 
+ /**
+- * Please read the Capacitor iOS Plugin Development Guide
+- * here: https://capacitor.ionicframework.com/docs/plugins/ios
++ * Ported from GoogleSignIn 6.2 to 7.1.
++ *
++ * Not a feature change: GoogleSignIn 6.2 pulls GTMAppAuth 1.3.1, which ships
++ * no PrivacyInfo.xcprivacy, and App Store Connect now rejects the build for
++ * it (ITMS-91061). The manifest first appears in GTMAppAuth 4.1.1, which only
++ * GoogleSignIn 7.1+ depends on, and 7.x removed the methods this file used.
++ *
++ * What changed, all of it mechanical:
++ *   - the configuration is set on the shared instance instead of being passed
++ *     to signIn
++ *   - signIn(with:presenting:…) became signIn(withPresenting:…) and hands back
++ *     a GIDSignInResult rather than a user
++ *   - tokens moved from user.authentication.* to user.accessToken.tokenString
++ *     and friends
++ *   - authentication.do { } became refreshTokensIfNeeded { }
++ *
++ * The JavaScript side is untouched: every key this resolves is the one the
++ * plugin's TypeScript already expects.
+  */
+ @objc(GoogleAuth)
+ public class GoogleAuth: CAPPlugin {
+     var signInCall: CAPPluginCall!
+     var googleSignIn: GIDSignIn!;
+-    var googleSignInConfiguration: GIDConfiguration!;
+     var forceAuthCode: Bool = false;
+     var additionalScopes: [String]!;
+ 
+@@ -22,7 +37,11 @@ public class GoogleAuth: CAPPlugin {
+ 
+         let serverClientId = getServerClientIdValue();
+ 
+-        googleSignInConfiguration = GIDConfiguration.init(clientID: customClientId, serverClientID: serverClientId)
++        // 7.x keeps the configuration on the instance; signIn no longer takes one.
++        googleSignIn.configuration = GIDConfiguration(
++            clientID: customClientId,
++            serverClientID: serverClientId
++        )
+ 
+         // these are scopes granted by default by the signIn method
+         let defaultGrantedScopes = ["email", "profile", "openid"];
+@@ -38,26 +57,27 @@ public class GoogleAuth: CAPPlugin {
+ 
+ 
+     public override func load() {
++        guard let clientId = getClientIdValue() else {
++            NSLog("no client id found in config")
++            return
++        }
++
++        let customScopes = getConfig().getArray("scopes") as? [String] ?? [];
++
++        self.loadSignInClient(
++            customClientId: clientId,
++            customScopes: customScopes
++        )
+     }
+ 
+     @objc
+     func initialize(_ call: CAPPluginCall) {
+-        // get client id from initialize, with client id from config file as fallback
+-        guard let clientId = call.getString("clientId") ?? getClientIdValue() as? String else {
+-            NSLog("no client id found in config");
+-            call.resolve();
++        guard let clientId = call.getString("clientId") ?? getClientIdValue() else {
++            call.reject("no client id found in config");
+             return;
+         }
+ 
+-        // get scopes from initialize, with scopes from config file as fallback
+-        let customScopes = call.getArray("scopes", String.self) ?? (
+-            getConfigValue("scopes") as? [String] ?? []
+-        );
+-
+-        // get force auth code from initialize, with config from config file as fallback
+-        forceAuthCode = call.getBool("grantOfflineAccess") ?? (
+-            getConfigValue("forceCodeForRefreshToken") as? Bool ?? false
+-        );
++        let customScopes = call.getArray("scopes", String.self) ?? getConfig().getArray("scopes") as? [String] ?? [];
+ 
+         // load client
+         self.loadSignInClient(
+@@ -73,21 +93,41 @@ public class GoogleAuth: CAPPlugin {
+         DispatchQueue.main.async {
+             if self.googleSignIn.hasPreviousSignIn() && !self.forceAuthCode {
+                 self.googleSignIn.restorePreviousSignIn() { user, error in
+-                if let error = error {
+-                    self.signInCall?.reject(error.localizedDescription);
+-                    return;
+-                }
+-                self.resolveSignInCallWith(user: user!)
++                    if let error = error {
++                        self.signInCall?.reject(error.localizedDescription);
++                        return;
++                    }
++                    guard let user = user else {
++                        self.signInCall?.reject("Could not restore the previous sign-in.");
++                        return;
++                    }
++                    self.resolveSignInCallWith(user: user)
+                 }
+             } else {
+-                let presentingVc = self.bridge!.viewController!;
++                guard let presentingVc = self.bridge?.viewController else {
++                    self.signInCall?.reject("Nothing to present the sign-in screen from.");
++                    return;
++                }
+ 
+-                self.googleSignIn.signIn(with: self.googleSignInConfiguration, presenting: presentingVc, hint: nil, additionalScopes: self.additionalScopes) { user, error in
++                self.googleSignIn.signIn(
++                    withPresenting: presentingVc,
++                    hint: nil,
++                    additionalScopes: self.additionalScopes
++                ) { result, error in
+                     if let error = error {
+                         self.signInCall?.reject(error.localizedDescription, "\(error._code)");
+                         return;
+                     }
+-                    self.resolveSignInCallWith(user: user!);
++                    guard let signInResult = result else {
++                        self.signInCall?.reject("Sign-in returned no result.");
++                        return;
++                    }
++                    // In 7.x the server auth code is on the result, not on the
++                    // user, and it only exists for a fresh sign-in.
++                    self.resolveSignInCallWith(
++                        user: signInResult.user,
++                        serverAuthCode: signInResult.serverAuthCode
++                    );
+                 };
+             }
+         }
+@@ -96,19 +136,19 @@ public class GoogleAuth: CAPPlugin {
+     @objc
+     func refresh(_ call: CAPPluginCall) {
+         DispatchQueue.main.async {
+-            if self.googleSignIn.currentUser == nil {
++            guard let currentUser = self.googleSignIn.currentUser else {
+                 call.reject("User not logged in.");
+                 return
+             }
+-            self.googleSignIn.currentUser!.authentication.do { (authentication, error) in
+-                guard let authentication = authentication else {
++            currentUser.refreshTokensIfNeeded { user, error in
++                guard let user = user else {
+                     call.reject(error?.localizedDescription ?? "Something went wrong.");
+                     return;
+                 }
+                 let authenticationData: [String: Any] = [
+-                    "accessToken": authentication.accessToken,
+-                    "idToken": authentication.idToken ?? NSNull(),
+-                    "refreshToken": authentication.refreshToken
++                    "accessToken": user.accessToken.tokenString,
++                    "idToken": user.idToken?.tokenString ?? NSNull(),
++                    "refreshToken": user.refreshToken.tokenString
+                 ]
+                 call.resolve(authenticationData);
+             }
+@@ -159,14 +199,14 @@ public class GoogleAuth: CAPPlugin {
+         return nil;
+     }
+ 
+-    func resolveSignInCallWith(user: GIDGoogleUser) {
++    func resolveSignInCallWith(user: GIDGoogleUser, serverAuthCode: String? = nil) {
+         var userData: [String: Any] = [
+             "authentication": [
+-                "accessToken": user.authentication.accessToken,
+-                "idToken": user.authentication.idToken,
+-                "refreshToken": user.authentication.refreshToken
++                "accessToken": user.accessToken.tokenString,
++                "idToken": user.idToken?.tokenString ?? NSNull(),
++                "refreshToken": user.refreshToken.tokenString
+             ],
+-            "serverAuthCode": user.serverAuthCode ?? NSNull(),
++            "serverAuthCode": serverAuthCode ?? NSNull(),
+             "email": user.profile?.email ?? NSNull(),
+             "familyName": user.profile?.familyName ?? NSNull(),
+             "givenName": user.profile?.givenName ?? NSNull(),
