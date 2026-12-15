@@ -3,8 +3,54 @@ import { useState, useEffect } from "react";
 const ReferAndEarn = () => {
   const navigate = useNavigate();
 
+  return (
+    <div>
+      <h2 className="text-base sm:text-lg font-bold mb-3" style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Refer and Earn</h2>
+      <button 
+        onClick={() => navigate("/refer-earn")}
+        className="w-full bg-white rounded-2xl p-3 sm:p-4 shadow-lg flex items-center gap-2 sm:gap-3 hover:shadow-xl transition-shadow"
+      >
+        <Gift className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 flex-shrink-0" />
+        <span className="font-medium text-black text-sm sm:text-base">Refer a friend, earn wallet credit</span>
+      </button>
+    </div>
+  );
+};
+import { useNavigate, useLocation } from "react-router-dom";
+import { Settings, MapPin, Edit, Trash2, CreditCard, Wallet, Gift, HelpCircle, Mail, Bell, FileText, LogOut, Home as HomeIcon, Tag, ShoppingCart, RotateCcw, User, CheckCircle2, Banknote, Smartphone, Building2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { API_URL } from '@/config/api';
+import NotificationService from '@/services/notificationService';
+import { AUTH_CHANGED } from '@/hooks/useAuthId';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import BottomNavigation from "@/components/BottomNavigation";
+import Header from "@/components/Header";
 
-  /** Wipes every stored key belonging to this account and returns to the start. */
+
+const Profile = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [notificationEnabled, setNotificationEnabled] = useState(true);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  /**
+   * Wipes every stored key belonging to this account and returns to the start.
+   *
+   * This and handleDeleteAccount below sat in ReferAndEarn, the small
+   * component at the top of this file. The confirmation dialog that calls
+   * them is here, in Profile, so pressing "Yes, delete my account" threw
+   * `handleDeleteAccount is not defined` and the error boundary replaced the
+   * whole screen with "Something went wrong". Nobody could delete their
+   * account at all -- which is the one thing Apple rejected the app for under
+   * guideline 5.1.1(v).
+   *
+   * They never worked where they were either: setDeleting, setDeleteError and
+   * the dialog's state are all declared in this component, so ReferAndEarn
+   * could not have run them.
+   */
   const clearStoredAccount = () => {
     const exactKeys = [
       'customerId', 'authToken', 'userName', 'userMobile', 'customerMobile',
@@ -60,38 +106,6 @@ const ReferAndEarn = () => {
     }
   };
 
-  return (
-    <div>
-      <h2 className="text-base sm:text-lg font-bold mb-3" style={{ background: 'linear-gradient(to right, #452D9B, #07C8D0)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Refer and Earn</h2>
-      <button 
-        onClick={() => navigate("/refer-earn")}
-        className="w-full bg-white rounded-2xl p-3 sm:p-4 shadow-lg flex items-center gap-2 sm:gap-3 hover:shadow-xl transition-shadow"
-      >
-        <Gift className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 flex-shrink-0" />
-        <span className="font-medium text-black text-sm sm:text-base">Refer a friend, earn wallet credit</span>
-      </button>
-    </div>
-  );
-};
-import { useNavigate, useLocation } from "react-router-dom";
-import { Settings, MapPin, Edit, Trash2, CreditCard, Wallet, Gift, HelpCircle, Mail, Bell, FileText, LogOut, Home as HomeIcon, Tag, ShoppingCart, RotateCcw, User, CheckCircle2, Banknote, Smartphone, Building2 } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
-import { API_URL } from '@/config/api';
-import NotificationService from '@/services/notificationService';
-import { AUTH_CHANGED } from '@/hooks/useAuthId';
-import { Capacitor } from '@capacitor/core';
-import { App } from '@capacitor/app';
-import BottomNavigation from "@/components/BottomNavigation";
-import Header from "@/components/Header";
-
-
-const Profile = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [notificationEnabled, setNotificationEnabled] = useState(true);
-  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
   const [addresses, setAddresses] = useState([]);
   const [paymentOptions, setPaymentOptions] = useState([]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
