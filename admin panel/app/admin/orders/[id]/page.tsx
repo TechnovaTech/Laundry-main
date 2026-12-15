@@ -276,6 +276,20 @@ export default function OrderDetails() {
             {(order?.status === 'cancelled' || order?.status === 'delivery_failed') && !order?.refunded && (
               <button 
                 onClick={async () => {
+                  // The customer may be gone: deleting an account keeps the
+                  // order as a business record but takes the person out of
+                  // it, so customerId comes back null and reading _id off it
+                  // threw, replacing the whole screen with an error. There is
+                  // no wallet left to refund into either, so say that rather
+                  // than fetching /api/customers/undefined and reporting it
+                  // as a failure the admin might retry.
+                  if (!order?.customerId?._id) {
+                    alert(
+                      'This customer has deleted their account, so there is no wallet to refund into. ' +
+                      'Any money owed has to be returned outside the app.'
+                    );
+                    return;
+                  }
                   try {
                     setCalculatingRefund(true);
                     const customerRes = await fetch(`/api/customers/${order.customerId._id}`);
@@ -1726,7 +1740,7 @@ export default function OrderDetails() {
                       try {
                         setProcessingRefund(true);
                         // Update wallet balance
-                        const walletRes = await fetch(`/api/customers/${order.customerId._id}/adjust`, {
+                        const walletRes = await fetch(`/api/customers/${order.customerId?._id}/adjust`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -1744,7 +1758,7 @@ export default function OrderDetails() {
                         }
                         
                         // Update customer due amount directly
-                        await fetch(`/api/customers/${order.customerId._id}`, {
+                        await fetch(`/api/customers/${order.customerId?._id}`, {
                           method: 'PATCH',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ 
