@@ -322,15 +322,30 @@ const Cart = () => {
             </div>
 
             {/* Takes the fixed bar's place in the flow, so the summary above can
-                always be scrolled out from under it. Matches the bar's height. */}
-            <div aria-hidden className="h-28" />
+                always be scrolled out from under it. Has to clear the bar AND
+                the nav below it, which is why it grows on the wider layout. */}
+            <div aria-hidden className="h-48 sm:h-56" />
 
             {/* The total and the button stay in view while the item list scrolls.
                 Fixed rather than sticky: sticky pulled the bar up over the
-                summary card and left no scroll range to recover it. */}
+                summary card and left no scroll range to recover it.
+
+                The offset mirrors the bottom nav's own formula, because the nav
+                already carries `padding-bottom: max(env(safe-area-inset-bottom),
+                12px)`. Adding the inset again here counted it twice, so on a
+                phone with a home indicator the bar still sat too low -- and the
+                figure it was added to, 5rem, was below the nav's real height
+                anyway: measured 95px on a 6.5" phone and 117px on a 13" iPad,
+                against the 80px assumed. The button's lower edge was cut off by
+                7px and 29px respectively.
+
+                The two numbers are the nav's content height at each breakpoint
+                (it grows at sm: -- py-3 to py-4, and the centre circle h-11 to
+                h-14), plus a few pixels of gap. */}
             <div
-              className="fixed left-0 right-0 z-40 px-4 pt-3 pb-2 bg-gray-50/95 backdrop-blur border-t"
-              style={{ bottom: 'calc(5rem + max(env(safe-area-inset-bottom), 0px))' }}
+              className="fixed left-0 right-0 z-40 px-4 pt-3 pb-2 bg-gray-50/95 backdrop-blur border-t
+                         bottom-[calc(5.5rem+max(env(safe-area-inset-bottom),12px))]
+                         sm:bottom-[calc(7rem+max(env(safe-area-inset-bottom),12px))]"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium text-gray-600">
