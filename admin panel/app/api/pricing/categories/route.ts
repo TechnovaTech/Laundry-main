@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import PricingCategory from '@/models/PricingCategory';
+import { requireAdmin } from '@/lib/auth'
 
 export async function GET() {
   try {
@@ -13,6 +14,10 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect();
     const body = await request.json();
@@ -32,6 +37,10 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect();
     const { name, image } = await request.json();
@@ -43,6 +52,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect();
     const { searchParams } = new URL(request.url);

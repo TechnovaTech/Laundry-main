@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import dbConnect from '@/lib/mongodb'
 import TimeSlot from '@/models/TimeSlot'
+import { requireAdmin } from '@/lib/auth'
 
 // Slot labels are free text an admin types, so they arrive in several shapes:
 // "9:00 AM", "1-2pm", "10:00 AM - 12:00 PM". This pulls the start of the window
@@ -97,6 +98,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { time, type, availableFor, serviceType, maxDaysAhead } = await request.json()
@@ -123,6 +128,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { searchParams } = new URL(request.url)
@@ -146,6 +155,10 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { searchParams } = new URL(request.url)

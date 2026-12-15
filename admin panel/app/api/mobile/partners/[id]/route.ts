@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import connectDB from '@/lib/mongodb'
 import Partner from '@/models/Partner'
 import { persistImageFields } from '@/lib/imageStore'
+import { requireAdmin } from '@/lib/auth'
 
 // Captain photos and KYC scans arrive as base64 data URLs; store them as files.
 const PARTNER_IMAGE_FIELDS = ['profileImage', 'aadharImage', 'drivingLicenseImage']
@@ -94,6 +95,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await connectDB()
     const { id } = await params

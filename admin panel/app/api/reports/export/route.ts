@@ -3,8 +3,13 @@ import dbConnect from '@/lib/mongodb'
 import Order from '@/models/Order'
 import Customer from '@/models/Customer'
 import Partner from '@/models/Partner'
+import { requireAdmin } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     

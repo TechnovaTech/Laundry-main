@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import connectDB from '@/lib/mongodb'
 import Partner from '@/models/Partner'
+import { requireAdmin } from '@/lib/auth'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -13,6 +14,10 @@ export async function OPTIONS() {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await connectDB()
     const { ids } = await request.json()

@@ -2,8 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import dbConnect from '../../../../lib/mongodb'
 import Customer from '../../../../models/Customer'
 import Order from '../../../../models/Order'
+import { requireAdmin } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     

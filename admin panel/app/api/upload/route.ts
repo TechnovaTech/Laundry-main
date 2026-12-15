@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, NextRequest } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
+import { requireAdmin } from '@/lib/auth'
 
 export const config = {
   api: {
@@ -32,7 +33,11 @@ const ALLOWED: Record<string, string> = {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File;

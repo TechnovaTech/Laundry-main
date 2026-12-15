@@ -7,6 +7,7 @@ import WalletSettings from '@/models/WalletSettings'
 import OrderCharges from '@/models/OrderCharges'
 import WalletTransaction from '@/models/WalletTransaction'
 import { persistImageFields } from '@/lib/imageStore'
+import { requireAdmin } from '@/lib/auth'
 
 // Let the admin know about an important order event (shows in Admin > Notifications)
 async function notifyAdmin(title: string, message: string) {
@@ -440,6 +441,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { id } = await params

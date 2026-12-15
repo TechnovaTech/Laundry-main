@@ -3,8 +3,13 @@ import connectDB from '@/lib/mongodb'
 import Review from '@/models/Review'
 import Customer from '@/models/Customer'
 import Order from '@/models/Order'
+import { requireAdmin } from '@/lib/auth'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await connectDB()
     
@@ -41,6 +46,10 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await connectDB()
     const { orderId, customerId, rating, comment } = await request.json()

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import mongoose from 'mongoose'
 import Order from '../../../../../models/Order'
+import { requireAdmin } from '@/lib/auth'
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/laundry'
 
@@ -10,6 +11,10 @@ async function connectDB() {
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await connectDB()
     const { id } = await params

@@ -3,11 +3,16 @@ import dbConnect from '../../../../../lib/mongodb'
 import Order from '../../../../../models/Order'
 import Customer from '../../../../../models/Customer'
 import WalletTransaction from '../../../../../models/WalletTransaction'
+import { requireAdmin } from '@/lib/auth'
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { id } = await params

@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import dbConnect from '@/lib/mongodb'
 import TimeSlot from '@/models/TimeSlot'
+import { requireAdmin } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect()
     const { slots } = await request.json()

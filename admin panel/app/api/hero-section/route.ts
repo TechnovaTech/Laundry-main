@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, NextRequest } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import HeroSection from '@/models/HeroSection';
 import { unlink } from 'fs/promises';
 import path from 'path';
+import { requireAdmin } from '@/lib/auth'
 
 export async function GET() {
   try {
@@ -14,7 +15,11 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect();
     const body = await request.json();
@@ -25,7 +30,11 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+export async function DELETE(request: NextRequest) {
+  const denied = requireAdmin(request)
+  if (denied) return denied
+
+
   try {
     await dbConnect();
     const { searchParams } = new URL(request.url);
