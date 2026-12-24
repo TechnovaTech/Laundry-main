@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ChevronDown, X, AlertCircle } from "lucide-react";
+import { ChevronDown, X, AlertCircle, MapPin } from "lucide-react";
 import { API_URL } from '@/config/api';
 import Header from "@/components/Header";
 import LocationPicker, { PickedLocation } from '@/components/LocationPicker';
@@ -158,6 +158,18 @@ const AddAddress = () => {
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+    // The pin is the whole point of this screen: without it the captain is sent
+    // to whatever Google guesses from the typed address, which on a long road is
+    // a street or two from the door.
+    if (!pickedLocation) {
+      setToast({
+        show: true,
+        message: 'Please pin your exact location on the map before saving.',
+        type: 'error',
+      });
+      setTimeout(() => setToast({ show: false, message: '', type: '' }), 4000);
+      return;
+    }
     if (address.addressLine1.trim() && address.city.trim() && address.state && address.pincode.trim()) {
       setIsSubmitting(true);
       try {
@@ -172,8 +184,9 @@ const AddAddress = () => {
             city: address.city,
             state: address.state,
             pincode: address.pincode,
-            // Only sent once a pin has actually been placed
-            ...(pickedLocation ? { latitude: pickedLocation.latitude, longitude: pickedLocation.longitude } : {}),
+            // Always present now -- handleSubmit refuses to run without it
+            latitude: pickedLocation.latitude,
+            longitude: pickedLocation.longitude,
             isDefault: address.isPrimary
           };
           
@@ -258,7 +271,11 @@ const AddAddress = () => {
     }
   };
 
-  const isFormValid = address.addressLine1.trim() && address.city.trim() && address.state && address.pincode.trim();
+  const addressFieldsFilled = address.addressLine1.trim() && address.city.trim() && address.state && address.pincode.trim();
+  // The map only appears once the fields above are filled, so a missing pin is
+  // only worth pointing at once the customer can actually see the map.
+  const needsPin = Boolean(addressFieldsFilled) && !pickedLocation;
+  const isFormValid = Boolean(addressFieldsFilled) && Boolean(pickedLocation);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -381,6 +398,21 @@ const AddAddress = () => {
             value={pickedLocation}
             onChange={setPickedLocation}
           />
+        )}
+
+        {needsPin && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-3 sm:p-4 flex items-start gap-2">
+            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-red-700 text-sm sm:text-base font-semibold">
+                Pin your location to continue
+              </p>
+              <p className="text-red-600 text-xs sm:text-sm mt-0.5">
+                Drag the pin on the map above to your door, or tap &ldquo;Use my current
+                location&rdquo;. Your captain navigates to this exact point.
+              </p>
+            </div>
+          </div>
         )}
 
         {showServiceMessage && (

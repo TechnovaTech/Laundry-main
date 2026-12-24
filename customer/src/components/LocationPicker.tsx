@@ -243,7 +243,7 @@ const LocationPicker = ({ address, value, onChange }: LocationPickerProps) => {
           </div>
         )}
         {error && (
-          <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-gray-600">
+          <div className="absolute inset-x-2 bottom-2 rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-gray-700 shadow pointer-events-none">
             {error}
           </div>
         )}
