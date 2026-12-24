@@ -584,6 +584,24 @@ Ask the owner before "fixing" anything here; some of it is load-bearing.
   20 seconds; it was removed in Dec 2026 because it was the entire Google bill and the
   phone's Maps app navigates better. Don't reintroduce an in-app route renderer, and
   don't add Places Autocomplete, without pricing it first.
+- **The Maps key is now load-bearing, and the project it lives in is not ours.**
+  From customer 2.5.4 (versionCode 25) Add Address **refuses to save without a pin**,
+  so if the map cannot load nobody can save an address, and a customer with no saved
+  address cannot order at all. Before 2.5.4 a failed map was cosmetic; now it stops
+  the business.
+  The key, and every Google Sign-In client id, belong to the Cloud project
+  **Laundry Management System** (`rock-partition-476511-h9`), which carries the
+  billing, the two enabled APIs (Maps JavaScript and Geocoding) and a Rs.50 budget
+  alert. `yashkathiriya570@gmail.com` — the id that holds Play Console — has **no
+  access to that project**: the Cloud console answers "You need additional access".
+  So the budget alert goes to somebody else's inbox and nobody on this side can see
+  the billing state until the app breaks in a customer's hand.
+  Ask the client for *Viewer* (or *Billing Account Viewer*) on that project. Nothing
+  in the code changes; it only makes the failure visible before it happens.
+  Checked 2026-12-24: the key answers the Geocoding API with `status: OK`, so billing
+  is attached and both APIs are on. Re-run that one call to check it again:
+  `curl "https://maps.googleapis.com/maps/api/geocode/json?address=RT+Nagar+Bengaluru&key=$KEY"`
+  with `VITE_GOOGLE_MAPS_API_KEY` from `customer/.env.production`.
 - `customer/src/pages/VideoSplash.tsx` plays a Lottie animation, not `splash.mp4`.
 - `customer/src/pages/Booking.tsx` is the **legacy** booking screen, reachable only from the
   Wallet and Refer & Earn nav bars. The live flow is `Prices → Cart → ContinueBooking`.
