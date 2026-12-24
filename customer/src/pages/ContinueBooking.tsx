@@ -313,8 +313,10 @@ const ContinueBooking = () => {
 
         <div className="bg-white rounded-2xl p-3 sm:p-4 shadow-lg relative overflow-hidden">
           <div className="mb-3 sm:mb-4 h-32 sm:h-48 rounded-xl overflow-hidden relative">
-            {customerInfo?.address?.[0] ? (
-              <LeafletMap address={customerInfo.address[0]} />
+            {(orderData.address || customerInfo?.address?.[0]) ? (
+              /* The address this order is actually being picked up from, not
+                 whichever one happens to sit first in the list. */
+              <LeafletMap address={orderData.address || customerInfo.address[0]} />
             ) : (
               <div className="h-full bg-blue-50 rounded-xl flex items-center justify-center">
                 <div className="text-center p-4">

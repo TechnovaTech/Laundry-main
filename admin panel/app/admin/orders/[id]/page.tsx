@@ -6,6 +6,45 @@ import ResponsiveLayout from '../../../components/ResponsiveLayout'
 import { getOrderBreakdown } from '@/lib/orderBreakdown'
 import { ACS_LOGO_BASE64, URBAN_STEAM_LOGO_BASE64 } from '@/lib/invoiceAssets'
 
+// ── Where the customer actually is ────────────────────────────────
+// Same rule the captain app uses (partner/src/utils/mapLinks.ts), so admin and
+// captain never open two different spots for one order. A pinned address gives
+// exact coordinates; without one Google is only guessing from the text, which
+// on a long road lands a street or two away.
+type Addressish = {
+  street?: string
+  city?: string
+  state?: string
+  pincode?: string
+  latitude?: number
+  longitude?: number
+} | null | undefined
+
+function hasCoordinates(address: Addressish): boolean {
+  return (
+    !!address &&
+    typeof address.latitude === 'number' &&
+    typeof address.longitude === 'number' &&
+    Number.isFinite(address.latitude) &&
+    Number.isFinite(address.longitude)
+  )
+}
+
+function addressText(address: Addressish): string {
+  return [address?.street, address?.city, address?.state, address?.pincode]
+    .map((part) => (part || '').toString().trim())
+    .filter(Boolean)
+    .join(', ')
+}
+
+// Plain google.com/maps link, no API key: this costs nothing to open.
+function mapsUrl(address: Addressish): string {
+  const query = hasCoordinates(address)
+    ? `${address!.latitude},${address!.longitude}`
+    : `${addressText(address)}, India`
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+}
+
 // ── Assign Partner Component ──────────────────────────────────────────────────
 function AssignPartnerSection({ order, onAssigned }: { order: any, onAssigned: () => void }) {
   const [partners, setPartners] = useState<any[]>([])
@@ -507,6 +546,37 @@ export default function OrderDetails() {
                   <div><strong>Name:</strong> {order?.customerId?.name || 'N/A'}</div>
                   <div><strong>Mobile:</strong> {order?.customerId?.mobile || 'N/A'}</div>
                   <div><strong>Address:</strong> {order?.pickupAddress ? `${order.pickupAddress.street || ''}, ${order.pickupAddress.city || ''}, ${order.pickupAddress.state || ''} - ${order.pickupAddress.pincode || ''}` : 'N/A'}</div>
+                  {order?.pickupAddress && (
+                    <div style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <a
+                        href={mapsUrl(order.pickupAddress)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(to right, #452D9B, #07C8D0)',
+                          color: 'white',
+                          fontSize: '0.85rem',
+                          fontWeight: 600,
+                          textDecoration: 'none'
+                        }}
+                      >
+                        📍 View Location
+                      </a>
+                      <span style={{
+                        fontSize: '0.78rem',
+                        color: hasCoordinates(order.pickupAddress) ? '#047857' : '#b45309'
+                      }}>
+                        {hasCoordinates(order.pickupAddress)
+                          ? `Exact pin \u2014 ${order.pickupAddress.latitude}, ${order.pickupAddress.longitude}`
+                          : 'Approximate \u2014 customer did not pin a location'}
+                      </span>
+                    </div>
+                  )}
                   {order?.specialInstructions && (
                     <div style={{ marginTop: '0.75rem', padding: '0.75rem', backgroundColor: '#fef3c7', borderRadius: '8px', border: '1px solid #f59e0b' }}>
                       <strong style={{ color: '#92400e' }}>Customer Notes:</strong>
