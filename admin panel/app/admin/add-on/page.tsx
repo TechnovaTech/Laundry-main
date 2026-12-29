@@ -24,6 +24,9 @@ export default function AddOnPage() {
   const [slotAvailableFor, setSlotAvailableFor] = useState('both')
   // Express runs its own shifts, so its windows are kept apart from Standard
   const [slotServiceType, setSlotServiceType] = useState('both')
+  // How far ahead this slot can be booked. The app offers the next four dates,
+  // so 4 means "every day it shows"; 1 narrows the slot to tomorrow alone.
+  const [slotMaxDaysAhead, setSlotMaxDaysAhead] = useState('4')
   const [editingSlot, setEditingSlot] = useState<string | null>(null)
   const [draggedItem, setDraggedItem] = useState<any>(null)
   const [editingVoucher, setEditingVoucher] = useState<string | null>(null)
@@ -38,8 +41,13 @@ export default function AddOnPage() {
     address: { street: '', city: '', state: '', pincode: [] as string[] },
     pincodes: [],
     contactPerson: '',
-    contactNumber: ''
+    contactNumber: '',
+    latitude: null as number | null,
+    longitude: null as number | null
   })
+  // What the admin pasted, kept apart from the parsed numbers so a half-typed
+  // link does not wipe a good pin.
+  const [hubLocationInput, setHubLocationInput] = useState('')
   const [editingHub, setEditingHub] = useState<string | null>(null)
   const [hubState, setHubState] = useState('')
   const [hubCity, setHubCity] = useState('')
@@ -217,11 +225,59 @@ export default function AddOnPage() {
   }
 
   const resetHubForm = () => {
-    setHubForm({ name: '', address: { street: '', city: '', state: '', pincode: [] as string[] }, pincodes: [], contactPerson: '', contactNumber: '' })
+    setHubForm({ name: '', address: { street: '', city: '', state: '', pincode: [] as string[] }, pincodes: [], contactPerson: '', contactNumber: '', latitude: null, longitude: null })
+    setHubLocationInput('')
     setHubState('')
     setHubCity('')
     setSelectedServicePincodes([])
     setEditingHub(null)
+  }
+
+  /**
+   * Pulls a latitude and longitude out of whatever the admin pasted.
+   *
+   * Deliberately no Maps JavaScript API here. Loading it would put a billable
+   * map on a screen that gets opened far more often than a hub is created, and
+   * a hub's position is typed once and then never again. Accepts bare
+   * coordinates and the usual google.com/maps URL shapes; a maps.app.goo.gl
+   * short link cannot be read without following it, so that one is refused
+   * with an explanation rather than silently ignored.
+   */
+  const parseHubLocation = (text: string): { latitude: number; longitude: number } | 'shortlink' | null => {
+    const trimmed = text.trim()
+    if (!trimmed) return null
+    if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(trimmed)) return 'shortlink'
+
+    // "@13.0206,77.5940" in a place URL beats a q= parameter, because the
+    // former is where the view actually sits.
+    const patterns = [
+      /@(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+      /[?&](?:q|query|ll|daddr)=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+      /^(-?\d{1,3}\.\d+)[,\s]+(-?\d{1,3}\.\d+)$/,
+    ]
+    for (const pattern of patterns) {
+      const match = trimmed.match(pattern)
+      if (!match) continue
+      const latitude = Number(match[1])
+      const longitude = Number(match[2])
+      if (
+        Number.isFinite(latitude) && Number.isFinite(longitude) &&
+        Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+      ) {
+        return { latitude, longitude }
+      }
+    }
+    return null
+  }
+
+  const applyHubLocation = (text: string) => {
+    setHubLocationInput(text)
+    const parsed = parseHubLocation(text)
+    if (parsed && parsed !== 'shortlink') {
+      setHubForm(prev => ({ ...prev, latitude: parsed.latitude, longitude: parsed.longitude }))
+    } else if (!text.trim()) {
+      setHubForm(prev => ({ ...prev, latitude: null, longitude: null }))
+    }
   }
 
   const editHub = (hub: any) => {
@@ -231,8 +287,15 @@ export default function AddOnPage() {
       address: hub.address,
       pincodes: hub.pincodes,
       contactPerson: hub.contactPerson || '',
-      contactNumber: hub.contactNumber || ''
+      contactNumber: hub.contactNumber || '',
+      latitude: typeof hub.latitude === 'number' ? hub.latitude : null,
+      longitude: typeof hub.longitude === 'number' ? hub.longitude : null
     })
+    setHubLocationInput(
+      typeof hub.latitude === 'number' && typeof hub.longitude === 'number'
+        ? `${hub.latitude}, ${hub.longitude}`
+        : ''
+    )
     setHubState(hub.address.state)
     setHubCity(hub.address.city)
     handleHubStateChange(hub.address.state)
@@ -528,13 +591,15 @@ export default function AddOnPage() {
       const response = await fetch('/api/time-slots', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ time: slotTime, type: slotType, availableFor: slotAvailableFor, serviceType: slotServiceType })
+        body: JSON.stringify({ time: slotTime, type: slotType, availableFor: slotAvailableFor, serviceType: slotServiceType, maxDaysAhead: Number(slotMaxDaysAhead) })
       })
 
       if (response.ok) {
         setSlotTime('')
         setSlotType('both')
         setSlotAvailableFor('both')
+        setSlotServiceType('both')
+        setSlotMaxDaysAhead('4')
         fetchTimeSlots()
       }
     } catch (error) {
@@ -570,6 +635,7 @@ export default function AddOnPage() {
     setSlotType(slot.type)
     setSlotAvailableFor(slot.availableFor || 'both')
     setSlotServiceType(slot.serviceType || 'both')
+    setSlotMaxDaysAhead(String(slot.maxDaysAhead ?? 4))
   }
 
   const updateTimeSlot = async () => {
@@ -579,13 +645,15 @@ export default function AddOnPage() {
       const response = await fetch(`/api/time-slots?id=${editingSlot}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ time: slotTime, type: slotType, availableFor: slotAvailableFor, serviceType: slotServiceType })
+        body: JSON.stringify({ time: slotTime, type: slotType, availableFor: slotAvailableFor, serviceType: slotServiceType, maxDaysAhead: Number(slotMaxDaysAhead) })
       })
 
       if (response.ok) {
         setSlotTime('')
         setSlotType('both')
         setSlotAvailableFor('both')
+        setSlotServiceType('both')
+        setSlotMaxDaysAhead('4')
         setEditingSlot(null)
         fetchTimeSlots()
       }
@@ -600,6 +668,7 @@ export default function AddOnPage() {
     setSlotType('both')
     setSlotAvailableFor('both')
     setSlotServiceType('both')
+    setSlotMaxDaysAhead('4')
   }
 
   const saveExpressEnabled = async (enabled: boolean) => {
@@ -1146,7 +1215,7 @@ export default function AddOnPage() {
           {/* Add / Edit slot form */}
           <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', marginBottom: '1.5rem' }}>
             <p style={{ fontWeight: '600', fontSize: '0.9rem', color: '#374151', marginBottom: '0.75rem' }}>{editingSlot ? '✏️ Edit Slot' : '➕ Add New Slot'}</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem', marginBottom: '0.75rem' }}>
               <input
                 type="text"
                 placeholder="Time (e.g. 9 AM - 11 AM)"
@@ -1155,14 +1224,32 @@ export default function AddOnPage() {
                 style={{ padding: '0.6rem 0.75rem', border: '1px solid #cbd5e1', borderRadius: '8px', outline: 'none', fontSize: '0.9rem' }}
               />
               <select
-                aria-label="Available For"
+                aria-label="Runs on which days"
+                title="Which of the four dates the app offers this slot on"
                 value={slotAvailableFor}
                 onChange={(e) => setSlotAvailableFor(e.target.value)}
                 style={{ padding: '0.6rem 0.75rem', border: '1px solid #cbd5e1', borderRadius: '8px', outline: 'none', fontSize: '0.9rem' }}
               >
-                <option value="both">Today & Tomorrow</option>
-                <option value="today">Today Only</option>
-                <option value="tomorrow">Tomorrow Only</option>
+                <option value="both">Every day (today onwards)</option>
+                <option value="today">Today only</option>
+                <option value="tomorrow">From tomorrow onwards</option>
+              </select>
+              {/* The app shows four dates: today plus three. "From tomorrow
+                  onwards" alone would put a slot on all three of them, which is
+                  what made day 3 and day 4 look unconfigurable. This is the
+                  stop. */}
+              <select
+                aria-label="How far ahead"
+                title="The furthest date this slot can be booked on"
+                value={slotMaxDaysAhead}
+                onChange={(e) => setSlotMaxDaysAhead(e.target.value)}
+                disabled={slotAvailableFor === 'today'}
+                style={{ padding: '0.6rem 0.75rem', border: '1px solid #cbd5e1', borderRadius: '8px', outline: 'none', fontSize: '0.9rem', opacity: slotAvailableFor === 'today' ? 0.5 : 1 }}
+              >
+                <option value="1">Up to tomorrow (day 2)</option>
+                <option value="2">Up to day 3</option>
+                <option value="3">Up to day 4</option>
+                <option value="4">All 4 days shown</option>
               </select>
               <select
                 aria-label="Service Type"
@@ -1231,7 +1318,9 @@ export default function AddOnPage() {
                             <div>
                               <span style={{ fontWeight: '600', fontSize: '0.875rem', color: slot.isActive ? '#1f2937' : '#9ca3af' }}>{slot.time}</span>
                               <span style={{ fontSize: '0.7rem', color: '#94a3b8', marginLeft: '0.4rem' }}>
-                                {slot.availableFor === 'both' ? 'both days' : slot.availableFor}
+                                {slot.availableFor === 'today'
+                                  ? 'today only'
+                                  : `${slot.availableFor === 'both' ? 'every day' : 'from tomorrow'} · up to day ${Number(slot.maxDaysAhead ?? 4) + 1}`}
                               </span>
                               {shared && (
                                 <span style={{ fontSize: '0.65rem', marginLeft: '0.4rem', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 600, background: '#f1f5f9', color: '#475569' }}
@@ -1356,6 +1445,59 @@ export default function AddOnPage() {
               </div>
               <input placeholder="Contact Person" value={hubForm.contactPerson} onChange={(e) => setHubForm({...hubForm, contactPerson: e.target.value})} style={{ padding: '0.75rem', border: '1px solid #d1d5db', borderRadius: '8px' }} />
               <input placeholder="Contact Number" value={hubForm.contactNumber} onChange={(e) => setHubForm({...hubForm, contactNumber: e.target.value})} style={{ padding: '0.75rem', border: '1px solid #d1d5db', borderRadius: '8px' }} />
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '500' }}>
+                  Hub location on the map <span style={{ fontWeight: 400, color: '#6b7280' }}>— the point captains drive back to</span>
+                </label>
+                <input
+                  placeholder="Paste a Google Maps link, or 13.020600, 77.594000"
+                  value={hubLocationInput}
+                  onChange={(e) => applyHubLocation(e.target.value)}
+                  style={{ padding: '0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', width: '100%' }}
+                />
+                {(() => {
+                  const parsed = parseHubLocation(hubLocationInput)
+                  const pinned = typeof hubForm.latitude === 'number' && typeof hubForm.longitude === 'number'
+                  if (parsed === 'shortlink') {
+                    return (
+                      <p style={{ fontSize: '0.8rem', color: '#b45309', marginTop: '0.4rem' }}>
+                        A maps.app.goo.gl short link does not carry the coordinates. Open it in
+                        Google Maps, then copy the numbers from the address bar or long-press the
+                        pin and copy them.
+                      </p>
+                    )
+                  }
+                  if (hubLocationInput.trim() && !parsed && !pinned) {
+                    return (
+                      <p style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '0.4rem' }}>
+                        No coordinates found in that. Paste a google.com/maps link, or the two
+                        numbers separated by a comma.
+                      </p>
+                    )
+                  }
+                  if (pinned) {
+                    return (
+                      <p style={{ fontSize: '0.8rem', color: '#047857', marginTop: '0.4rem' }}>
+                        Pinned at {hubForm.latitude}, {hubForm.longitude} —{' '}
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${hubForm.latitude},${hubForm.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: '#2563eb', textDecoration: 'underline' }}
+                        >
+                          check it on the map
+                        </a>
+                      </p>
+                    )
+                  }
+                  return (
+                    <p style={{ fontSize: '0.8rem', color: '#6b7280', marginTop: '0.4rem' }}>
+                      Optional. Without it the captain&apos;s Navigate button searches the typed
+                      address instead, which can land a street or two away.
+                    </p>
+                  )
+                })()}
+              </div>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button type="submit" style={{ backgroundColor: editingHub ? '#10b981' : '#2563eb', color: 'white', padding: '0.75rem 1.5rem', borderRadius: '8px', border: 'none', cursor: 'pointer', flex: 1 }}>

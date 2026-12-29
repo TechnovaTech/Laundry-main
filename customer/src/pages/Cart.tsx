@@ -323,29 +323,38 @@ const Cart = () => {
 
             {/* Takes the fixed bar's place in the flow, so the summary above can
                 always be scrolled out from under it. Has to clear the bar AND
-                the nav below it, which is why it grows on the wider layout. */}
-            <div aria-hidden className="h-48 sm:h-56" />
+                the nav below it, so it is measured from the same variable; the
+                fixed heights underneath are the floor for a first paint and for
+                a nav that has not reported yet. */}
+            <div
+              aria-hidden
+              className="h-48 sm:h-56"
+              style={{ height: 'calc(var(--bottom-nav-height, 5.5rem) + 7.5rem)' }}
+            />
 
             {/* The total and the button stay in view while the item list scrolls.
                 Fixed rather than sticky: sticky pulled the bar up over the
                 summary card and left no scroll range to recover it.
 
-                The offset mirrors the bottom nav's own formula, because the nav
-                already carries `padding-bottom: max(env(safe-area-inset-bottom),
-                12px)`. Adding the inset again here counted it twice, so on a
-                phone with a home indicator the bar still sat too low -- and the
-                figure it was added to, 5rem, was below the nav's real height
-                anyway: measured 95px on a 6.5" phone and 117px on a 13" iPad,
-                against the 80px assumed. The button's lower edge was cut off by
-                7px and 29px respectively.
+                The offset comes from --bottom-nav-height, which BottomNavigation
+                measures and republishes whenever the nav's size changes. It used
+                to be two hardcoded figures (5.5rem, and 7rem past the sm:
+                breakpoint) that tracked the nav at default settings and nothing
+                else: the icons, the padding and the centre circle all scale with
+                the phone's Display size and Font size, so on a handset set
+                larger than default the nav grew past the figure and hid this bar
+                completely. That is the "total bar is not seen on some devices"
+                report. The measured height already includes the nav's own
+                padding-bottom: max(env(safe-area-inset-bottom), 12px), so the
+                inset must not be added again here -- doing that is what left the
+                bar sitting too low on a phone with a home indicator.
 
-                The two numbers are the nav's content height at each breakpoint
-                (it grows at sm: -- py-3 to py-4, and the centre circle h-11 to
-                h-14), plus a few pixels of gap. */}
+                The fallbacks are the old figures, used only for the first paint
+                before the nav has been measured. */}
             <div
               className="fixed left-0 right-0 z-40 px-4 pt-3 pb-2 bg-gray-50/95 backdrop-blur border-t
-                         bottom-[calc(5.5rem+max(env(safe-area-inset-bottom),12px))]
-                         sm:bottom-[calc(7rem+max(env(safe-area-inset-bottom),12px))]"
+                         bottom-[calc(var(--bottom-nav-height,5.5rem)+0.5rem)]
+                         sm:bottom-[calc(var(--bottom-nav-height,7rem)+0.5rem)]"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium text-gray-600">

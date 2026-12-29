@@ -161,10 +161,12 @@ const AddAddress = () => {
     // The pin is the whole point of this screen: without it the captain is sent
     // to whatever Google guesses from the typed address, which on a long road is
     // a street or two from the door.
-    if (!pickedLocation) {
+    if (!pickedLocation?.confirmed) {
       setToast({
         show: true,
-        message: 'Please pin your exact location on the map before saving.',
+        message: pickedLocation
+          ? 'Please confirm the pin is on your door before saving.'
+          : 'Please pin your exact location on the map before saving.',
         type: 'error',
       });
       setTimeout(() => setToast({ show: false, message: '', type: '' }), 4000);
@@ -274,8 +276,15 @@ const AddAddress = () => {
   const addressFieldsFilled = address.addressLine1.trim() && address.city.trim() && address.state && address.pincode.trim();
   // The map only appears once the fields above are filled, so a missing pin is
   // only worth pointing at once the customer can actually see the map.
-  const needsPin = Boolean(addressFieldsFilled) && !pickedLocation;
-  const isFormValid = Boolean(addressFieldsFilled) && Boolean(pickedLocation);
+  /*
+   * A pin the screen placed by geocoding the typed address does not count.
+   * That guess is the thing that put a captain a street away from the client's
+   * door, so the customer has to accept it or move it -- which is the
+   * mandatory step the client asked for.
+   */
+  const pinConfirmed = Boolean(pickedLocation?.confirmed);
+  const needsPin = Boolean(addressFieldsFilled) && !pinConfirmed;
+  const isFormValid = Boolean(addressFieldsFilled) && pinConfirmed;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -405,11 +414,12 @@ const AddAddress = () => {
             <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-red-600 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-red-700 text-sm sm:text-base font-semibold">
-                Pin your location to continue
+                {pickedLocation ? 'Confirm your pin to continue' : 'Pin your location to continue'}
               </p>
               <p className="text-red-600 text-xs sm:text-sm mt-0.5">
-                Drag the pin on the map above to your door, or tap &ldquo;Use my current
-                location&rdquo;. Your captain navigates to this exact point.
+                {pickedLocation
+                  ? 'We placed a pin from your typed address. Check it on the map above, then tap "Confirm this is my location" — or drag it to your door first.'
+                  : 'Drag the pin on the map above to your door, or tap "Use my current location". Your captain navigates to this exact point.'}
               </p>
             </div>
           </div>

@@ -15,6 +15,25 @@ const BookingConfirmation = () => {
   const [toast, setToast] = useState<{ show: boolean; message: string; type: 'success' | 'error' | 'warning' }>({ show: false, message: '', type: 'success' });
   const [charges, setCharges] = useState({ cancellationPercentage: 20, customerUnavailable: 150, incorrectAddress: 150, refusalToAccept: 150, cancellationPolicyText: '' });
   
+  /*
+   * The day the customer actually chose.
+   *
+   * This line used to read `pickupType === 'now' ? 'Today' : 'Tomorrow'`, but
+   * `pickupType` belongs to the legacy Booking screen -- the live flow
+   * (Prices -> Cart -> Pickup Slot) never sets it, so it came through
+   * undefined and every order was announced as "Tomorrow", including the ones
+   * booked for today and for the third and fourth dates the slot picker
+   * offers. `pickupDayLabel` is what the slot picker produced all along.
+   */
+  const pickupDay: string =
+    orderData.pickupDayLabel ||
+    (orderData.pickupType === 'now' ? 'Today' : 'Tomorrow');
+  // No slot, no made-up slot. This used to fall back to "9-11 AM", telling the
+  // customer they had booked a window nobody had booked.
+  const pickupWhen = orderData.selectedSlot
+    ? `${pickupDay} at ${orderData.selectedSlot}`
+    : pickupDay;
+
   const orderId = orderData.orderId || 12345;
   const items = orderData.items || '3 Shirts, 1 Bedsheet';
   const service = orderData.service || 'Steam Iron';
@@ -83,7 +102,7 @@ const BookingConfirmation = () => {
           Order #{orderId} has been placed successfully.
         </p>
         <p className="text-center text-muted-foreground mb-6 sm:mb-8 text-sm sm:text-base">
-          Pickup scheduled for {orderData.pickupType === 'now' ? 'Today' : 'Tomorrow'}, {orderData.selectedSlot || '9-11 AM'}.
+          Pickup scheduled for {pickupWhen}.
         </p>
 
         <Card className="w-full p-4 sm:p-6 rounded-2xl border-2 mb-4 sm:mb-6">

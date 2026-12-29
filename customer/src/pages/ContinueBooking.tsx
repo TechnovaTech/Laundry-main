@@ -650,12 +650,15 @@ const ContinueBooking = () => {
                 return;
               }
               
-              const primaryPaymentMethod = customerInfo.paymentMethods.find((pm: any) => pm.isPrimary);
-              if (!primaryPaymentMethod) {
-                setPaymentWarningMessage('Please set a primary payment method before placing order. Go to Profile → Payment Methods and mark one as primary.');
-                setShowPaymentWarning(true);
-                return;
-              }
+              // "Set Primary" was taken off the profile screen -- the payment
+              // provider shows every method it supports at payment time, so the
+              // flag never decided anything. Anything already marked primary is
+              // still honoured; otherwise the first saved method is used, and an
+              // order is no longer blocked over a flag the customer can no
+              // longer set.
+              const primaryPaymentMethod =
+                customerInfo.paymentMethods.find((pm: any) => pm.isPrimary) ||
+                customerInfo.paymentMethods[0];
               
               if (orderPlacedRef.current) return;
               orderPlacedRef.current = true;
@@ -713,6 +716,7 @@ const ContinueBooking = () => {
                       customerInfo: customerInfo,
                       status: 'Pending',
                       pickupType: orderData.pickupType,
+                      pickupDayLabel: orderData.pickupDayLabel,
                       selectedSlot: orderData.selectedSlot,
                       address: orderData.address,
                       paymentStatus: 'Paid',
@@ -825,6 +829,7 @@ const ContinueBooking = () => {
                             customerInfo: customerInfo,
                             status: 'Pending',
                             pickupType: orderData.pickupType,
+                            pickupDayLabel: orderData.pickupDayLabel,
                             selectedSlot: orderData.selectedSlot,
                             address: orderData.address,
                             paymentStatus: 'Paid',

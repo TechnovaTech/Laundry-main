@@ -430,33 +430,9 @@ const Profile = () => {
     }
   };
 
-  const handleSetPrimaryPayment = async (index) => {
-    try {
-      const customerId = localStorage.getItem('customerId');
-      if (!customerId) return;
-      
-      const updatedPayments = paymentOptions.map((payment, i) => ({
-        ...payment,
-        isPrimary: i === index
-      }));
-      
-      const response = await fetch(`${API_URL}/api/mobile/profile?customerId=${customerId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentMethods: updatedPayments })
-      });
-      
-      if (response.ok) {
-        setPaymentOptions(updatedPayments);
-      }
-    } catch (error) {
-      console.error('Failed to set primary payment method:', error);
-    }
-  };
-
   const hasAllPaymentTypes = () => {
     const existingTypes = paymentOptions.map(option => option.type);
-    const allTypes = ['UPI', 'Card', 'Bank Transfer'];
+    const allTypes = ['UPI', 'Bank Transfer'];
     return allTypes.every(type => existingTypes.includes(type));
   };
 
@@ -569,13 +545,12 @@ const Profile = () => {
             const PaymentIcon = getPaymentIcon(option.type);
             
             return (
-            <div key={index} className={`bg-white rounded-2xl p-3 sm:p-4 shadow-lg mb-3 flex items-center justify-between gap-2 sm:gap-3 hover:shadow-xl transition-shadow ${option.isPrimary ? 'border-2 border-blue-500' : ''}`}>
+            <div key={index} className="bg-white rounded-2xl p-3 sm:p-4 shadow-lg mb-3 flex items-center justify-between gap-2 sm:gap-3 hover:shadow-xl transition-shadow">
               <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                 <PaymentIcon className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 flex-shrink-0" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-medium text-black text-sm sm:text-base">{option.type}</p>
-                    {option.isPrimary && <span className="text-blue-500 text-xs font-medium">Primary</span>}
                   </div>
                   <p className="text-xs text-gray-500 truncate">
                     {option.type === 'UPI' && option.upiId}
@@ -585,20 +560,6 @@ const Profile = () => {
                 </div>
               </div>
               <div className="flex gap-1 sm:gap-2 flex-shrink-0">
-                {!option.isPrimary ? (
-                  <button 
-                    onClick={() => handleSetPrimaryPayment(index)}
-                    className="text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors font-medium"
-                    title="Set as Primary Payment Method"
-                  >
-                    Set Primary
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-green-50 text-green-600">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span className="font-medium">Primary</span>
-                  </div>
-                )}
                 <button 
                   onClick={() => handleEditPayment(index)}
                   className="text-gray-400 hover:text-blue-500 transition-colors p-1"
@@ -644,8 +605,10 @@ const Profile = () => {
                       style={{ fontSize: '16px' }}
                     >
                       <option value="UPI">UPI</option>
-                      <option value="Card">Card</option>
                       <option value="Bank Transfer">Bank Transfer</option>
+                      {newPayment.type === 'Card' && (
+                        <option value="Card">Card (no longer offered)</option>
+                      )}
                     </select>
                     <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
                       <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -669,27 +632,17 @@ const Profile = () => {
                   </div>
                 )}
                 
+                {/* Card was dropped: paying by card needs nothing saved here.
+                    The card is entered in the payment provider's own window at
+                    the moment of payment, so the entry only ever collected a
+                    name that went unused. */}
                 {newPayment.type === 'Card' && (
-                  <>
-                    <div>
-                      <label className="text-xs sm:text-sm font-medium text-black mb-1.5 sm:mb-2 block">Name on the card</label>
-                      <input
-                        type="text"
-                        placeholder="So you can tell your cards apart"
-                        value={newPayment.cardHolder}
-                        onChange={(e) => setNewPayment({ ...newPayment, cardHolder: e.target.value })}
-                        className="w-full p-2.5 sm:p-3 border-2 border-gray-300 rounded-xl focus:outline-none focus:border-blue-500 text-sm sm:text-base"
-                        style={{ fontSize: '16px' }}
-                      />
-                    </div>
-                    <p className="text-xs text-gray-500 leading-relaxed">
-                      We never ask for or store your card number, expiry date or CVV. You enter
-                      those in the secure payment window when you pay, and they stay with our
-                      payment provider.
-                    </p>
-                  </>
+                  <p className="text-xs text-gray-600 leading-relaxed bg-gray-50 border border-gray-200 rounded-xl p-3">
+                    Saved cards are no longer needed — you enter your card in the secure
+                    payment window when you pay. You can switch this entry to UPI or a bank
+                    account, or remove it.
+                  </p>
                 )}
-                
                 {newPayment.type === 'Bank Transfer' && (
                   <>
                     <div>

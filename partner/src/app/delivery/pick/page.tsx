@@ -4,6 +4,27 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Toast from "@/components/Toast";
 import { API_URL } from '@/config/api';
+import { formatDayLabel, groupByDay, slotStartMinutes, timeOfDayMinutes } from '@/utils/orderDays';
+
+/**
+ * Which day a delivery belongs to.
+ *
+ * `deliverySlot` is only ever written by the admin panel, when it schedules a
+ * redelivery -- an ordinary order never gets one. What every picked-up order
+ * does get is `expectedDeliveryAt`, set from the turnaround clock the moment
+ * the clothes are collected. Grouping on the slot alone would therefore file
+ * almost every real order under "Date not set", which is no better than the
+ * single undivided list this replaces.
+ */
+function deliveryDay(order: any): string | null {
+  return order?.deliverySlot?.date || order?.expectedDeliveryAt || null;
+}
+
+/** Where an order sits within its day: its booked window, else its deadline. */
+function deliveryMinutes(order: any): number {
+  const slot = order?.deliverySlot?.timeSlot;
+  return slot ? slotStartMinutes(slot) : timeOfDayMinutes(order?.expectedDeliveryAt);
+}
 
 // Live countdown for Express Delivery orders only (12hr SLA). Standard orders
 // keep the plain static date/time display — this formatter is not used for them.
@@ -265,8 +286,19 @@ export default function PickForDelivery() {
       {loading ? (
         <div className="mt-4 px-4 text-center text-gray-500">Loading...</div>
       ) : orders.length > 0 ? (
-        <div className="mt-3 px-4 flex flex-col gap-4">
-          {orders.map((order) => {
+        <div className="mt-3 px-4 flex flex-col gap-5">
+          {/* Asked for by the client: today's, tomorrow's and the day after's
+              deliveries arrived in one undivided run, so a Captain could not
+              tell what was due now from what was due in two days. */}
+          {groupByDay(orders, deliveryDay, deliveryMinutes).map((group) => (
+            <div key={group.key} className="flex flex-col gap-4">
+              <div className="flex items-center justify-between rounded-xl px-3 py-2" style={{ background: 'linear-gradient(to right, rgba(69,45,155,0.10), rgba(7,200,208,0.10))' }}>
+                <span className="text-sm font-extrabold" style={{ color: '#452D9B' }}>📅 {group.label}</span>
+                <span className="text-xs font-bold text-gray-600">
+                  {group.items.length} {group.items.length === 1 ? 'order' : 'orders'}
+                </span>
+              </div>
+              {group.items.map((order) => {
             const isSelected = selected.has(order._id);
             return (
               <div key={order._id} className="rounded-xl border border-gray-200 bg-white shadow-sm p-4">
@@ -291,7 +323,7 @@ export default function PickForDelivery() {
                     {order.deliverySlot && (
                       <div className="mt-2 mb-1 p-2 bg-blue-50 rounded border border-blue-100">
                         <p className="text-xs font-bold text-blue-800">
-                          📅 Delivery: {new Date(order.deliverySlot.date).toLocaleDateString()} | {order.deliverySlot.timeSlot}
+                          📅 Delivery: {formatDayLabel(order.deliverySlot.date)} | {order.deliverySlot.timeSlot}
                         </p>
                       </div>
                     )}
@@ -317,7 +349,9 @@ export default function PickForDelivery() {
                 </div>
               </div>
             );
-          })}
+              })}
+            </div>
+          ))}
         </div>
       ) : (
         <div className="mt-6 px-4 text-center">

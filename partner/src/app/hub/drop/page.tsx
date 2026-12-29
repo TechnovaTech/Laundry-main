@@ -7,8 +7,32 @@ import { useRouter } from "next/navigation";
 import Toast from "@/components/Toast";
 import LeafletMap from "@/components/LeafletMap";
 import { API_URL } from '@/config/api';
-import { directionsUrl } from '@/utils/mapLinks';
+import { directionsUrl, hasCoordinates } from '@/utils/mapLinks';
 import { Capacitor } from '@capacitor/core';
+
+/**
+ * The hub as something the map helpers understand.
+ *
+ * A hub's coordinates sit on the hub record, not inside its address, and its
+ * `address.pincode` is an array rather than a string -- so the address cannot
+ * be handed to the map helpers as it stands. Without this the Navigate button
+ * fell back to a text search of the typed address, which is the same guess
+ * that was dropping captains a street away from customers' doors. A hub with
+ * no coordinates set yet still works exactly as before.
+ */
+function hubDestination(hub: any) {
+  if (!hub) return null;
+  return {
+    street: hub.address?.street,
+    city: hub.address?.city,
+    state: hub.address?.state,
+    pincode: Array.isArray(hub.address?.pincode)
+      ? hub.address.pincode[0]
+      : hub.address?.pincode,
+    latitude: typeof hub.latitude === 'number' ? hub.latitude : undefined,
+    longitude: typeof hub.longitude === 'number' ? hub.longitude : undefined,
+  };
+}
 
 // Live countdown for Express Delivery orders only (12hr SLA). Standard orders
 // keep the plain static date/time display — this formatter is not used for them.
@@ -250,12 +274,11 @@ export default function DropToHub() {
       {/* The drive to the hub is the half of the round trip a captain makes
           most often, and starting it used to mean finding a caption-sized
           link. Same map, with a button the size of the job. Live tracking
-          belongs to the pickup, which has a pin to track towards; a hub record
-          carries no coordinates. */}
+          belongs to the pickup, which has a pin to track towards. */}
       {hub && (
         <div className="mt-3 mx-4">
           <div className="relative rounded-xl overflow-hidden h-48">
-            <LeafletMap address={hub.address} />
+            <LeafletMap address={hubDestination(hub)} />
             <div className="absolute left-4 bottom-4 bg-white shadow-sm rounded-xl px-4 py-2">
               <p className="text-sm font-semibold text-black">{hub.name}</p>
               <p className="text-[11px] text-gray-500">
@@ -264,7 +287,7 @@ export default function DropToHub() {
             </div>
           </div>
           <a
-            href={directionsUrl(hub.address)}
+            href={directionsUrl(hubDestination(hub))}
             target="_blank"
             rel="noreferrer"
             className="mt-2 flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white"
@@ -272,6 +295,17 @@ export default function DropToHub() {
           >
             Navigate to {hub.name}
           </a>
+          {/* Same honesty as the customer addresses: say whether this is a real
+              pin or a guess, so a captain who ends up on the wrong street knows
+              why and the office knows to set the hub's location. */}
+          <p
+            className="mt-1.5 text-center text-[11px] font-semibold"
+            style={{ color: hasCoordinates(hubDestination(hub)) ? '#047857' : '#b45309' }}
+          >
+            {hasCoordinates(hubDestination(hub))
+              ? 'Exact hub location'
+              : 'Approximate — hub location not set in the admin panel'}
+          </p>
         </div>
       )}
 

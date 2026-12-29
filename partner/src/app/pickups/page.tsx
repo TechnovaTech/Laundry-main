@@ -7,21 +7,9 @@ import { useRouter } from "next/navigation";
 import Toast from "@/components/Toast";
 import LeafletMap from "@/components/LeafletMap";
 import { API_URL } from '@/config/api';
+import { dayKey, formatDayLabel, slotStartMinutes } from '@/utils/orderDays';
 
-const formatDisplayDate = (dateString: string | undefined | null) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  const today = new Date();
-  
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  
-  if (d.getTime() === t.getTime()) {
-    return 'Today';
-  }
-  
-  return `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`;
-};
+const formatDisplayDate = formatDayLabel;
 
 const isPickupStartable = (dateString: string | undefined | null) => {
   if (!dateString) return true;
@@ -56,35 +44,13 @@ interface Pickup {
 }
 
 
-/** Minutes past midnight for the start of a slot label, for sorting.
- *
- * Slot labels are free text typed in the admin panel -- "9:00 AM",
- * "9 AM - 11 AM", "5-11 pm" have all been used -- so this reads the first
- * hour it can find and gives up gracefully: anything unreadable sorts last
- * rather than scrambling the order.
- */
-function slotStartMinutes(label?: string): number {
-  if (!label) return 24 * 60 + 1;
-  const match = label.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
-  if (!match) return 24 * 60 + 1;
-  let hour = parseInt(match[1], 10);
-  const minutes = match[2] ? parseInt(match[2], 10) : 0;
-  const period = (match[3] || '').toLowerCase();
-  if (period === 'pm' && hour !== 12) hour += 12;
-  if (period === 'am' && hour === 12) hour = 0;
-  // No am/pm at all: assume a working day, so "5" means the afternoon.
-  if (!period && hour < 8) hour += 12;
-  return hour * 60 + minutes;
-}
-
 /** Groups the pickups by day, then by slot, each in the order a Captain works them. */
 function groupBySlot(list: Pickup[]) {
   const groups = new Map<string, { dateKey: string; dateLabel: string; slot: string; minutes: number; items: Pickup[] }>();
 
   for (const pickup of list) {
     const raw = pickup.pickupSlot?.date;
-    const date = raw ? new Date(raw) : null;
-    const dateKey = date && !isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : 'zzzz';
+    const dateKey = dayKey(raw);
     const slot = pickup.pickupSlot?.timeSlot?.trim() || 'Time not set';
     const key = `${dateKey}|${slot}`;
     const existing = groups.get(key);
@@ -93,7 +59,7 @@ function groupBySlot(list: Pickup[]) {
     } else {
       groups.set(key, {
         dateKey,
-        dateLabel: formatDisplayDate(raw),
+        dateLabel: formatDayLabel(raw),
         slot,
         minutes: slotStartMinutes(slot),
         items: [pickup],

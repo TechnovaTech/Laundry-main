@@ -1,14 +1,53 @@
+import { useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Home as HomeIcon, Tag, ShoppingCart, RotateCcw, User } from "lucide-react";
 
 const BottomNavigation = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+
+  /**
+   * Publishes this bar's measured height as --bottom-nav-height.
+   *
+   * Anything that floats just above the nav used to hardcode that height. It
+   * cannot be hardcoded: the icons, the padding and the centre circle all
+   * scale with the phone's Display size and Font size settings, so on a
+   * handset set larger than default the nav grows and swallows whatever was
+   * positioned against the fixed figure -- which is why the cart's total bar
+   * was missing on some devices and not others. Measuring it costs nothing and
+   * tracks every one of those settings, including a change made while the app
+   * is open.
+   */
+  useEffect(() => {
+    const element = navRef.current;
+    if (!element) return;
+
+    const publish = () => {
+      const height = element.offsetHeight;
+      // Zero means the nav is hidden (the keyboard-open rule) or has not been
+      // laid out yet. Leave the last good figure in place rather than letting
+      // the bar jump to the floor and back.
+      if (height > 0) {
+        document.documentElement.style.setProperty('--bottom-nav-height', `${height}px`);
+      }
+    };
+
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    window.addEventListener('resize', publish);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', publish);
+    };
+  }, []);
 
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white px-0 py-3 sm:py-4 flex items-center justify-around shadow-2xl border-t z-50 fixed-bottom-nav">
+    <nav ref={navRef} className="fixed bottom-0 left-0 right-0 bg-white px-0 py-3 sm:py-4 flex items-center justify-around shadow-2xl border-t z-50 fixed-bottom-nav">
       <svg width="0" height="0" style={{ position: 'absolute' }}>
         <defs>
           <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">

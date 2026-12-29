@@ -12,6 +12,47 @@ interface TimeSlot {
 const PICKUP_DAYS = 4;
 
 /**
+ * A slot choice survives leaving this screen for a few minutes.
+ *
+ * Customers step back to the cart to add a forgotten shirt, or off to Profile
+ * to add an address, and came back to find the day and the window reset to the
+ * defaults. Three minutes is long enough for that detour and short enough that
+ * a slot chosen this morning is never silently reused this evening.
+ */
+const DRAFT_KEY = 'pickupSlotDraft';
+const DRAFT_TTL_MS = 3 * 60 * 1000;
+
+type SlotDraft = { dayIndex: number; selectedSlot: string; savedAt: number };
+
+const readSlotDraft = (): SlotDraft | null => {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as SlotDraft;
+    if (
+      typeof draft?.selectedSlot !== 'string' ||
+      typeof draft?.dayIndex !== 'number' ||
+      typeof draft?.savedAt !== 'number'
+    ) return null;
+    if (draft.dayIndex < 0 || draft.dayIndex >= PICKUP_DAYS) return null;
+    if (Date.now() - draft.savedAt > DRAFT_TTL_MS) return null;
+    return draft;
+  } catch {
+    return null;
+  }
+};
+
+const writeSlotDraft = (dayIndex: number, selectedSlot: string) => {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ dayIndex, selectedSlot, savedAt: Date.now() }));
+  } catch {}
+};
+
+const clearSlotDraft = () => {
+  try { localStorage.removeItem(DRAFT_KEY); } catch {}
+};
+
+/**
  * Step two of checkout: which day and which window.
  *
  * Lifted out of the cart, where it lived inside a dialog. A dialog is not a
@@ -52,8 +93,19 @@ const PickupSlot = () => {
       return;
     }
     fetchDaySettings();
-    fetchTimeSlots(0);
+    const draft = readSlotDraft();
+    if (draft) {
+      setDayIndex(draft.dayIndex);
+      fetchTimeSlots(draft.dayIndex, draft.selectedSlot);
+    } else {
+      fetchTimeSlots(0);
+    }
   }, []);
+
+  // Keep the draft in step with whatever is chosen right now.
+  useEffect(() => {
+    if (selectedSlot) writeSlotDraft(dayIndex, selectedSlot);
+  }, [selectedSlot, dayIndex]);
 
   const fetchDaySettings = async () => {
     try {
@@ -76,14 +128,24 @@ const PickupSlot = () => {
   // leaving the customer looking at a greyed-out list.
   const advanceIfDayIsOver = (slots: TimeSlot[], offset: number) => {
     if (offset !== 0 || slots.length === 0) return false;
-    const anyLeft = slots.some((slot) => !isSlotPassed(slot.time));
+    const anyLeft = slots.some((slot) => !isSlotPassed(slot.time, 0));
     if (anyLeft) return false;
     setDayIndex(1);
     fetchTimeSlots(1);
     return true;
   };
 
-  const fetchTimeSlots = async (offset: number) => {
+  /**
+   * `offset` is the day being fetched, which is not always the day in state:
+   * setDayIndex has not landed yet when this runs, so judging "has this slot
+   * already gone?" against the state value marked tomorrow's whole morning as
+   * passed whenever it was fetched late in the day, and then selected nothing
+   * at all. It is passed through explicitly instead.
+   *
+   * `preferred` is a slot to keep if it is still on offer -- how a choice
+   * survives a trip back to the cart.
+   */
+  const fetchTimeSlots = async (offset: number, preferred?: string) => {
     try {
       const serviceType = isExpressSelected ? 'express' : 'standard';
       const response = await fetch(
@@ -93,8 +155,11 @@ const PickupSlot = () => {
       if (data.success) {
         if (advanceIfDayIsOver(data.data, offset)) return;
         setTimeSlots(data.data);
-        const availableSlots = getAvailableSlots(data.data);
-        setSelectedSlot(availableSlots.length > 0 ? availableSlots[0].time : '');
+        const availableSlots = getAvailableSlots(data.data, offset);
+        const stillOffered = preferred && availableSlots.some((slot) => slot.time === preferred);
+        setSelectedSlot(
+          stillOffered ? (preferred as string) : availableSlots.length > 0 ? availableSlots[0].time : ''
+        );
       }
     } catch (error) {
       console.error('Failed to fetch time slots:', error);
@@ -153,8 +218,8 @@ const PickupSlot = () => {
   const expressClosedForToday =
     isExpressSelected && new Date().getHours() >= daySettings.expressCutoffHour;
 
-  const isSlotPassed = (slotTime: string) => {
-    if (dayIndex > 0) return false;
+  const isSlotPassed = (slotTime: string, dayOverride?: number) => {
+    if ((dayOverride ?? dayIndex) > 0) return false;
     if (expressClosedForToday) return true;
 
     const isRange = /-/.test(slotTime);
@@ -167,7 +232,8 @@ const PickupSlot = () => {
     return nowMinutes + lead >= slotMinutes;
   };
 
-  const getAvailableSlots = (slots: TimeSlot[]) => slots.filter((slot) => !isSlotPassed(slot.time));
+  const getAvailableSlots = (slots: TimeSlot[], dayOverride?: number) =>
+    slots.filter((slot) => !isSlotPassed(slot.time, dayOverride));
 
   const handleDayChange = (offset: number) => {
     setDayIndex(offset);
@@ -186,6 +252,8 @@ const PickupSlot = () => {
 
   const confirmOrder = () => {
     if (!selectedSlot || !garmentConfirmed) return;
+    // Past this point the choice belongs to the order, not to a draft.
+    clearSlotDraft();
 
     const pickupDate = new Date();
     pickupDate.setDate(pickupDate.getDate() + dayIndex);
@@ -372,6 +440,16 @@ const PickupSlot = () => {
           <span className="text-sm font-semibold text-black">
             I confirm I have added all my clothes for steam ironing.
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/prices')}
+          className="w-full flex items-center justify-center gap-2 rounded-2xl border-2 bg-white py-3 text-sm font-semibold"
+          style={{ borderColor: '#452D9B', color: '#452D9B' }}
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to catalogue to add more clothes
         </button>
 
         <p className="text-xs text-gray-500 leading-relaxed">
