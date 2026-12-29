@@ -512,9 +512,13 @@ Ask the owner before "fixing" anything here; some of it is load-bearing.
 - `PATCH /api/orders/[id]` and `PATCH /api/mobile/partners/[id]` `$set` arbitrary fields.
 - `POST /api/mobile/profile` matches `{ mobile: /^google_/ }`, so it can overwrite an
   **unrelated** Google user's record.
-- Customer **card numbers and CVVs** are stored in `Customer.paymentMethods` and cached in
-  localStorage. This contradicts the app's own privacy policy and is not PCI-compliant.
-  They're only used as a Razorpay method hint — they don't need to be stored at all.
+- ~~Customer card numbers and CVVs are stored in `Customer.paymentMethods`.~~ **Fixed, and
+  checked against production on 2026-12-30:** the schema has no `cardNumber`, `cvv` or
+  `expiryDate` field, no customer record holds one, and the Card payment type has been
+  taken off the profile screen entirely (2.5.5) — the card is entered in Razorpay's own
+  window at the moment of payment. One legacy Card entry survives in production; it is
+  still listed and still deletable, and the type reappears in the dropdown only while
+  that entry is open for editing.
 - `POST /api/subscriptions` credits the wallet without verifying the payment server-side.
 - `/api/upload` accepts any file type into a public, same-origin folder (stored-XSS risk).
 - Admin print-slip and report "PDF" build HTML with `document.write` from unescaped
@@ -566,6 +570,14 @@ Ask the owner before "fixing" anything here; some of it is load-bearing.
 - Admin date-range filters exclude the "To" day; the report export sends unconverted
   DD-MM-YYYY dates.
 - Admin redelivery scheduling uses four **hardcoded** time slots, not the configured ones.
+- ~~Every new account was handed every broadcast ever sent.~~ **Fixed (2026-12-30).**
+  `GET /api/mobile/notifications` now drops anything sent before the account's
+  `createdAt`; on production that was 64 notifications, and 64 push notifications, on a
+  first open. Two things to know before touching that route again: `sentAt` is a BSON
+  Date on some documents and an **ISO string** on others (every one of production's 64 is
+  a string), so the comparison has to happen in JavaScript — a `$gte` against a Date
+  silently drops the lot; and the app only ever *adds* server notifications to its local
+  list, never removes, so existing users keep what they already had.
 
 ### 9.4 Inconsistencies to be aware of
 - Customer app IDs differ: Capacitor/iOS `com.acsgroup.urbansteam.customer` vs Android
@@ -584,6 +596,16 @@ Ask the owner before "fixing" anything here; some of it is load-bearing.
   20 seconds; it was removed in Dec 2026 because it was the entire Google bill and the
   phone's Maps app navigates better. Don't reintroduce an in-app route renderer, and
   don't add Places Autocomplete, without pricing it first.
+- **A location permission costs you devices on Play, and the manifest won't show it.**
+  Google Play reads `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` as a *hardware*
+  requirement and hides the app from anything without GPS. Adding them for 2.5.5 took 9
+  device models off the supported list, and Play warned that people already on those
+  devices would stop receiving updates — caught on the release review page, not by any
+  build. The cure is to declare the features explicitly as not required, which
+  `customer/android/app/src/main/AndroidManifest.xml` now does for
+  `android.hardware.location`, `.location.gps` and `.location.network`, exactly as it
+  already did for the camera. Check the "Changes to your supported devices" table on
+  every release: it must read 0 devices no longer supported.
 - **The Maps key is now load-bearing, and the project it lives in is not ours.**
   From customer 2.5.4 (versionCode 25) Add Address **refuses to save without a pin**,
   so if the map cannot load nobody can save an address, and a customer with no saved
@@ -640,11 +662,11 @@ notes from Oct–Dec 2025. Specifically:
 | Task | Touch these |
 |---|---|
 | Item prices / categories / images | Admin → Pricing. Data: `PricingItem`, `PricingCategory` |
-| Pickup & delivery time slots | Admin → Add-On → Time Slot (`TimeSlot`); today/tomorrow master switches live in `OrderCharges` |
+| Pickup & delivery time slots | Admin → Add-On → Time Slot (`TimeSlot`); today/tomorrow master switches live in `OrderCharges`. The app offers **four** dates (`PICKUP_DAYS`), and how far ahead each slot runs is `maxDaysAhead` — "From tomorrow onwards" alone puts a slot on days 2, 3 and 4 |
 | Cancellation %, failure fees, policy text, express price/label | Admin → Add-On → Order Charges (`OrderCharges`); enforcement in `api/orders/[id]/route.ts` |
 | Points, referral bonus, minimum order value | Admin → Add-On → Wallet & Pricing (`WalletSettings`) |
 | Serviceable pincodes | Admin → Add-On → Pincode (`ServiceableArea`); checked by `/api/check-serviceable` |
-| Hubs and their pincodes | Admin → Add-On → Hub (`Hub`); order→hub matching in `api/orders/route.ts` |
+| Hubs and their pincodes | Admin → Add-On → Hub (`Hub`); order→hub matching in `api/orders/route.ts`. A hub also carries `latitude`/`longitude`, set by pasting a Google Maps link or coordinates — the Captain's "Navigate to hub" uses the pin when it is set and says "Approximate" when it is not. **RT NAGAR has no coordinates yet; ask the client where the hub door is.** |
 | Customer home banners | Admin → Add-On → Hero Section (`HeroSection`) |
 | Wallet top-up plans | Admin → Subscriptions (`SubscriptionPlan`) |
 | Order status flow | `models/Order.ts` enum + `api/orders/[id]/route.ts` + every screen that hardcodes the string |
