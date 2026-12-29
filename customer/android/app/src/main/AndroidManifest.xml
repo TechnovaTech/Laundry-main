@@ -53,6 +53,16 @@
          approximate location. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Google Play reads the two permissions above as a hardware requirement
+         and hides the app from any device without GPS. That took 9 device
+         models off the supported list, and Play warns that people already on
+         those devices stop receiving updates. Locating yourself is one
+         convenience button on one screen, never a requirement: the address can
+         always be pinned by dragging the map instead. Declaring these as not
+         required keeps every device that 2.5.4 reached. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     
     <!-- Notification Permissions -->
